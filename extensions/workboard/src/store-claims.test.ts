@@ -71,8 +71,8 @@ describe("claim fence enrichment + claims listing (#115 follow-up)", () => {
     const all = await store.listClaims();
     expect(all.map((c) => c.cardId)).toEqual([held.id]);
     expect(all[0]).toMatchObject({ ownerId: "owner-a", status: "running", title: "Held card" });
-    expect(typeof all[0].claimedAt).toBe("number");
-    expect(all[0].expiresAt).toBeGreaterThan(Date.now());
+    expect(typeof all[0]!.claimedAt).toBe("number");
+    expect(all[0]!.expiresAt).toBeGreaterThan(Date.now());
 
     await expect(store.listClaims("owner-a")).resolves.toHaveLength(1);
     await expect(store.listClaims("owner-nobody")).resolves.toEqual([]);
@@ -90,7 +90,7 @@ describe("claim fence enrichment + claims listing (#115 follow-up)", () => {
     await store.claim(card.id, { ownerId: "owner-a", ttlSeconds: 1 });
     await store.releaseClaim(card.id, {
       ownerId: "owner-a",
-      token: (await store.get(card.id)).metadata?.claim?.token,
+      token: (await store.get(card.id))!.metadata?.claim?.token,
     });
     await expect(store.listClaims("owner-a")).resolves.toEqual([]);
   });
@@ -151,7 +151,7 @@ describe("multi-claim bound — 3 concurrent active claims per owner (owner dire
 
     await store.releaseClaim(held[0]!.id, {
       ownerId: "owner-a",
-      token: (await store.get(held[0]!.id)).metadata?.claim?.token,
+      token: (await store.get(held[0]!.id))!.metadata?.claim?.token,
     });
 
     const { token } = await store.claim(fourth.id, { ownerId: "owner-a" });
@@ -193,7 +193,7 @@ describe("multi-claim bound — 3 concurrent active claims per owner (owner dire
       .claim(fourth.id, { ownerId: "owner-a" })
       .catch((error: Error) => error);
     expect(rejection).toBeInstanceOf(Error);
-    const message = rejection.message;
+    const message = (rejection as Error).message;
     expect(message).toContain("already has active Workboard work:");
     // All three holders are named, each with the standard claim-age part.
     expect(message.match(/card .+? "Slot card \d+"/g)).toHaveLength(3);
