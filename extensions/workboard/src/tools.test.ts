@@ -351,7 +351,10 @@ describe("workboard tools", () => {
     for (const [name, params] of calls) {
       const result = await expectDefined(byName.get(name), name).execute(name, params);
       expect(isToolResultError(result), name).toBe(false);
-      expect(readPayload(result).card, name).toMatchObject({ id, status: "blocked" });
+      // Slim echo (card 609ef9bd): comment/heartbeat/release report
+      // {id, status, changed} at the top level; state verified below via
+      // the store lookup (comments metadata, blocked status).
+      expect(readPayload(result), name).toMatchObject({ id, status: "blocked" });
     }
     expect((await stores.cards.lookup(id))?.card).toMatchObject({
       status: "blocked",
@@ -461,12 +464,16 @@ describe("workboard tools", () => {
     ).rejects.toThrow(/claimed/);
 
     const claimed = await runTool(tools, "claim", { id: parent.id });
-    // Slim echo (card 609ef9bd): claim reports {id, status, changed, token};
-    // the redacted claim token stays pinned via workboard_read below.
+    // Slim echo (card 609ef9bd): claim reports {id, status, changed, token}.
+    // The parent is created already running, so the claim appends an event and
+    // attaches metadata.claim without a status transition — the changed list
+    // is the 11.6 kernel's genuine field diff (helper is byte-identical to
+    // the fork's changedCardFields). Redacted claim token stays pinned via
+    // workboard_read below.
     expect(claimed).toMatchObject({
       id: parent.id,
       status: "running",
-      changed: expect.arrayContaining(["metadata.claim", "status"]),
+      changed: ["events", "metadata.claim"],
       token: expect.any(String),
     });
     const read = await runTool(tools, "read", { id: parent.id });
@@ -605,7 +612,10 @@ describe("workboard tools", () => {
         summary: "Ready to split.",
       }),
     );
-    expect(specified.card).toMatchObject({ title: "Specified", status: "todo" });
+    // Slim echo: specify reports {id, status, changed}; the rename is
+    // verified against the store below.
+    expect(specified).toMatchObject({ id: parent.id, status: "todo" });
+    await expect(store.get(parent.id)).resolves.toMatchObject({ title: "Specified" });
 
     const decomposed = readPayload(
       await tools.get("workboard_decompose")?.execute("call-decompose", {
@@ -689,7 +699,8 @@ describe("workboard tools", () => {
       }
       const card = await store.create({ title: "Move tool card", status: "todo" });
       const unclaimed = await runTool(tools, "move", { id: card.id, status: "ready" });
-      expect(unclaimed.card).toMatchObject({ status: "ready" });
+      // Slim echo: move reports {id, status, changed} without the full card.
+      expect(unclaimed).toMatchObject({ id: card.id, status: "ready" });
       const claim = await runTool(tools, "claim", { id: card.id });
       const other = toolSet(store, "agent-a");
       await expect(executeTool(other, "move", { id: card.id, status: "review" })).rejects.toThrow(
@@ -700,11 +711,10 @@ describe("workboard tools", () => {
         status: "review",
         token: claim.token,
       });
-      // Review is not terminal: the claim stays with its owner.
-      expect(claimed.card).toMatchObject({
-        status: "review",
-        metadata: { claim: { ownerId } },
-      });
+      // Review is not terminal: the claim stays with its owner. Slim echo
+      // pins {id, status}; claim custody verified via the store read.
+      expect(claimed).toMatchObject({ id: card.id, status: "review" });
+      expect((await store.get(card.id))?.metadata?.claim).toMatchObject({ ownerId });
     }
     expect(await previousStore.list()).toEqual([]);
   });
@@ -767,7 +777,7 @@ describe("workboard terminal status writes", () => {
         status,
         token,
       });
-      expect(moved.card).toMatchObject({ status });
+      expect(moved).toMatchObject({ id: card.id, status });
     } else if (action === "update") {
       await store.update(card.id, { status });
     } else {
