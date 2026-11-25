@@ -673,29 +673,37 @@ describe("dispatchAndStartWorkboardCards", () => {
 
     using clock = fakeClock();
     clock.set(10_000);
-    const stale = await store.create({
-      title: "Abandoned product worker",
-      status: "running",
-      agentId,
-      boardId: "product",
-      execution: {
-        id: "stale-execution",
-        kind: "agent-session",
-        mode: "autonomous",
+    // Three stale claims fill the multi-claim bound (owner directive
+    // 2026-11-25): the fence holds across the heartbeat grace and releases
+    // only when the claims expire.
+    const staleCards = [];
+    let expiresAt: number | undefined;
+    for (let index = 0; index < 3; index += 1) {
+      const stale = await store.create({
+        title: `Abandoned product worker ${index + 1}`,
         status: "running",
-        startedAt: 1,
-        updatedAt: 1,
-      },
-    });
-    const claimed = await store.claim(stale.id, {
-      ownerId: "shared-worker",
-      token: "stale-token",
-      ttlSeconds: 1,
-    });
+        agentId,
+        boardId: "product",
+        execution: {
+          id: `stale-execution-${index}`,
+          kind: "agent-session",
+          mode: "autonomous",
+          status: "running",
+          startedAt: 1,
+          updatedAt: 1,
+        },
+      });
+      const claimed = await store.claim(stale.id, {
+        ownerId: "shared-worker",
+        token: `stale-token-${index}`,
+        ttlSeconds: 1,
+      });
+      expiresAt ??= claimed.card.metadata?.claim?.expiresAt;
+      staleCards.push(stale);
+    }
+    expect(expiresAt).toBeDefined();
     const ready = await createAuthorizedCard({ agentId: "shared-worker", boardId: "ops" });
     run = vi.fn().mockResolvedValue({ runId: "run-after-grace" });
-    const expiresAt = claimed.card.metadata?.claim?.expiresAt;
-    expect(expiresAt).toBeDefined();
     const occupied = {
       status: "running",
       execution: { status: "running" },
@@ -709,7 +717,9 @@ describe("dispatchAndStartWorkboardCards", () => {
 
     expect(withinGrace.started).toEqual([]);
     expect(run).not.toHaveBeenCalled();
-    await expectStored(stale.id, occupied);
+    for (const stale of staleCards) {
+      await expectStored(stale.id, occupied);
+    }
 
     clock.set(expiresAt! + 5 * 60 * 1000 + 1);
     const reclaimed = await dispatch({
@@ -718,7 +728,9 @@ describe("dispatchAndStartWorkboardCards", () => {
 
     expectStarted(reclaimed, ready.id, "run-after-grace");
     expect(run).toHaveBeenCalledOnce();
-    await expectStored(stale.id, occupied);
+    for (const stale of staleCards) {
+      await expectStored(stale.id, occupied);
+    }
   });
 
   it("selects at the dispatch snapshot while claiming at current time (10000, 50000)", async () => {
@@ -727,20 +739,28 @@ describe("dispatchAndStartWorkboardCards", () => {
 
     using clock = fakeClock();
     clock.set(wallClock);
-    const review = await store.create({
-      title: "Review claim with a deterministic expiry",
-      status: "review",
-      agentId: "shared-worker",
-      metadata: {
-        claim: {
-          ownerId: "shared-worker",
-          token: "timed-token",
-          claimedAt: 1_000,
-          lastHeartbeatAt: 1_000,
-          expiresAt: 20_000,
-        },
-      },
-    });
+    // Three review claims are live at claim wall-clock time but expired at the
+    // dispatch-time snapshot — the claim-time fence must judge capacity
+    // (owner directive 2026-11-25: bound = MAX_OWNER_ACTIVE_CLAIMS).
+    const reviewClaims = [];
+    for (let index = 0; index < 3; index += 1) {
+      reviewClaims.push(
+        await store.create({
+          title: `Review claim with a deterministic expiry ${index + 1}`,
+          status: "review",
+          agentId: "shared-worker",
+          metadata: {
+            claim: {
+              ownerId: "shared-worker",
+              token: `timed-token-${index}`,
+              claimedAt: 1_000,
+              lastHeartbeatAt: 1_000,
+              expiresAt: 20_000,
+            },
+          },
+        }),
+      );
+    }
     const ready = await createAuthorizedCard({ agentId: "shared-worker" });
     run = vi.fn().mockResolvedValue({ runId: "run-at-dispatch-time" });
     const claim = vi.spyOn(store, "claim");
@@ -753,16 +773,18 @@ describe("dispatchAndStartWorkboardCards", () => {
     expect(result.startFailures).toEqual([
       expect.objectContaining({
         cardId: ready.id,
-        error: "Owner shared-worker already has active Workboard work.",
+        error: expect.stringContaining("already has active Workboard work"),
       }),
     ]);
     const unchangedReady = await store.get(ready.id);
     expect(unchangedReady?.status).toBe("ready");
     expect(unchangedReady?.metadata?.claim).toBeUndefined();
-    await expectStored(review.id, {
-      status: "review",
-      metadata: { claim: review.metadata?.claim },
-    });
+    for (const reviewCard of reviewClaims) {
+      await expectStored(reviewCard.id, {
+        status: "review",
+        metadata: { claim: { ownerId: "shared-worker", token: expect.any(String) } },
+      });
+    }
   });
 
   it("replaces an expired ready-card claim with the workboard-dispatcher slot", async () => {

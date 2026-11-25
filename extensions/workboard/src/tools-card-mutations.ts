@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { WorkboardCard } from "@openclaw/workboard-contract";
-import { cardMutationResult, readStringParam } from "openclaw/plugin-sdk/core";
+import { readStringParam } from "openclaw/plugin-sdk/core";
 import { safeEqualSecret } from "openclaw/plugin-sdk/security-runtime";
 import { asRecord, readStringValue } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { Type, type TProperties } from "typebox";
@@ -15,6 +15,19 @@ type WorkboardCardMutation = (
 ) => Promise<WorkboardCard>;
 
 const CARD_DIFF_IGNORED_KEYS = new Set(["updatedAt"]);
+
+/**
+ * Local port of the fork-line SDK helper (card 609ef9bd) — not present in the
+ * 2026.11.6 SDK: slim mutation echoes carry { ...payload, ok: true } as
+ * details so the caller sees an explicit success marker without a full card
+ * echo. Full card stays available via workboard_read.
+ */
+function cardMutationResult(payload: { status?: unknown }) {
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+    details: { ...payload, ok: true as const },
+  };
+}
 
 /**
  * Top-level field names that differ between two card versions, plus shallow
