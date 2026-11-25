@@ -22,7 +22,11 @@ import {
 } from "./dispatcher-workspace.js";
 import { workboardSessionKeyForCard } from "./session-link.js";
 import { cardBoardId } from "./store-card-helpers.js";
-import { workboardCardConsumesOwnerSlot, workboardCardSlotOwner } from "./store-constants.js";
+import {
+  MAX_OWNER_ACTIVE_CLAIMS,
+  workboardCardConsumesOwnerSlot,
+  workboardCardSlotOwner,
+} from "./store-constants.js";
 import { WorkboardStore, type WorkboardDispatchResult } from "./store.js";
 import {
   assertCanonicalWorkboardRootAccess,
@@ -158,12 +162,13 @@ async function runWorkboardDispatch(
     if (maxStarts <= 0) {
       return { cards: [] };
     }
-    const runningOwners = new Set<string>();
+    const runningOwnerClaims = new Map<string, number>();
     for (const card of cards) {
       if (!workboardCardConsumesOwnerSlot(card, now)) {
         continue;
       }
-      runningOwners.add(workboardCardSlotOwner(card));
+      const runningOwner = workboardCardSlotOwner(card);
+      runningOwnerClaims.set(runningOwner, (runningOwnerClaims.get(runningOwner) ?? 0) + 1);
     }
     const selected: WorkboardCard[] = [];
     const fallback: WorkboardCard[] = [];
@@ -182,7 +187,7 @@ async function runWorkboardDispatch(
                 card.status !== "todo" &&
                 card.status !== "ready"
               ? `Card cannot start from ${card.status}; move it to backlog, todo, or ready first.`
-              : runningOwners.has(owner)
+              : (runningOwnerClaims.get(owner) ?? 0) >= MAX_OWNER_ACTIVE_CLAIMS
                 ? `Owner ${owner} already has active Workboard work; complete or stop it before starting another card.`
                 : undefined;
       if (rejection !== undefined) {

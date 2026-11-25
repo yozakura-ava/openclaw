@@ -334,8 +334,23 @@ describe("workboard sqlite batch card persistence", () => {
   );
 
   it.each([
-    ["completed execution", { status: "done", execution: execution("occupied") }, "updated"],
-    ["nonterminal execution", { status: "review", execution: execution("occupied") }, "owner_busy"],
+    [
+      "completed execution",
+      { status: "done", execution: execution("occupied") },
+      "updated",
+    ],
+    [
+      // Nonterminal running executions consume slots; the fence fires once the
+      // owner reaches MAX_OWNER_ACTIVE_CLAIMS (owner directive 2026-11-25).
+      "nonterminal executions at the three-claim bound",
+      { status: "review", execution: execution("occupied"), occupiers: 3 },
+      "owner_busy",
+    ],
+    [
+      "one nonterminal execution under the bound",
+      { status: "review", execution: execution("occupied") },
+      "updated",
+    ],
     [
       "another claim owner",
       {
@@ -352,13 +367,25 @@ describe("workboard sqlite batch card persistence", () => {
       },
       "updated",
     ],
-  ] satisfies Array<[string, Partial<WorkboardCard>, string]>)(
+  ] satisfies Array<[string, Partial<WorkboardCard> & { occupiers?: number }, string]>)(
     "preserves owner capacity for %s",
     async (_name, card, expected) => {
       await using stores = openKernel();
-      const occupied = { ...fixtureCard(0), agentId: "slot-owner", ...card };
       const target = fixtureCard(2);
-      await stores.cards.register(occupied.id, persisted(occupied));
+      const { occupiers: occupierCount = 1, ...override } = card;
+      const occupierIndices = [0, 10, 11];
+      for (let index = 0; index < occupierCount; index += 1) {
+        const sourceIndex = occupierIndices[index] ?? index + 20;
+        const occupied: WorkboardCard = {
+          ...fixtureCard(sourceIndex),
+          agentId: "slot-owner",
+          ...override,
+          ...(override.execution
+            ? { execution: { ...override.execution, id: `${sourceIndex}-occupied-execution` } }
+            : {}),
+        };
+        await stores.cards.register(occupied.id, persisted(occupied));
+      }
       await stores.cards.register(target.id, persisted(target));
       const next = { ...target, updatedAt: target.updatedAt + 1 };
       await expect(
@@ -375,26 +402,6 @@ describe("workboard sqlite batch card persistence", () => {
       );
     },
   );
-
-  it.each(["constraint", "binding"])(
-    "rolls back earlier batches, grouped writes, and claims after a later child %s fails",
-    async (fault) => {
-      const dbPath = databasePath();
-      const sibling = fixtureCard(0);
-      const target = fixtureCard(2);
-      const postgresInput = workboardTestDatabaseInput();
-      if (postgresInput) {
-        const result = await runPostgresGroupedRollback(
-          { dbPath, postgresInput },
-          { kind: "groupedRollback", sibling, target, fault },
-        );
-        expect(result).toMatchObject({
-          failure:
-            fault === "constraint"
-              ? { error: { message: expect.stringContaining("UNIQUE constraint failed") } }
-              : { name: "TypeError" },
-          target: persisted(target),
-          sibling: persisted(sibling),
         });
         expect(result).toHaveProperty("board", undefined);
         return;

@@ -648,10 +648,11 @@ describe("workboard tools", () => {
         contentBase64: Buffer.from("done").toString("base64"),
       }),
     );
-    expect(attached.card).toMatchObject({
-      metadata: { attachments: [expect.objectContaining({ fileName: "result.txt" })] },
-    });
-    const attachments = (attached.card as { metadata: { attachments: Array<{ id: string }> } })
+    expect(attached).toMatchObject({ id: parent.id });
+    const attachedCard = readPayload(
+      await tools.get("workboard_read")?.execute("call-read-attached", { id: parent.id }),
+    );
+    const attachments = (attachedCard.card as { metadata: { attachments: Array<{ id: string }> } })
       .metadata.attachments;
     const attachmentId = expectDefined(attachments[0], "workboard attachment").id;
     const attachment = readPayload(

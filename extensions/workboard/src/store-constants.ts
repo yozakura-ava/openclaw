@@ -28,6 +28,14 @@ export const MAX_CARD_NOTIFICATIONS = 20;
 export const MAX_RUN_ID_LENGTH = 512;
 export const MAX_CARD_METADATA_BYTES = 24 * 1024;
 export const DEFAULT_CLAIM_TTL_MS = 30 * 60 * 1000;
+/**
+ * Owner-slot fence bound (owner directive 2026-11-25, card 7935f55f): an owner
+ * may hold up to 3 concurrent active claims. Child cards never consume slots
+ * and expired/released claims never count, so the bound applies to
+ * independent claims only. Heartbeat, reclaim, and staleness resolution are
+ * unchanged — the bound only decides how many slots one owner may occupy.
+ */
+export const MAX_OWNER_ACTIVE_CLAIMS = 3;
 export const DEFAULT_WORKBOARD_DISPATCH_OWNER = "workboard-dispatcher";
 export const READY_STRANDED_MS = 60 * 60 * 1000;
 export const RUNNING_HEARTBEAT_STALE_MS = 20 * 60 * 1000;

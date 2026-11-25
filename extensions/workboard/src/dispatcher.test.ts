@@ -336,7 +336,11 @@ describe("dispatchAndStartWorkboardCards", () => {
   });
 
   it("preserves ready-card history on idle Gateway dispatch passes", async () => {
-    await createCard({ status: "running", agentId: "main" });
+    // Owner at the multi-claim bound (owner directive 2026-11-25): a full
+    // fence leaves the ready queue untouched, dispatch metadata included.
+    for (let index = 0; index < 3; index += 1) {
+      await createCard({ status: "running", agentId: "main" });
+    }
     const cards = await Promise.all(
       [undefined, { dispatchCount: 225, lastDispatchAt: 1 }].map((automation) =>
         createCard({ agentId: "main", metadata: { automation } }),
@@ -811,22 +815,40 @@ describe("dispatchAndStartWorkboardCards", () => {
       }
       return cards;
     });
-    run = vi.fn().mockResolvedValue({ runId: "run-shared-board" });
+    run = vi
+      .fn()
+      .mockImplementationOnce(async () => ({ runId: "run-shared-board-1" }))
+      .mockImplementationOnce(async () => ({ runId: "run-shared-board-2" }));
 
     const results = await Promise.all([
       dispatch({ boardId: "ops" }),
       dispatch({ boardId: "product" }),
     ]);
 
-    expect(run).toHaveBeenCalledOnce();
-    expect(results.flatMap((result) => result.started)).toEqual([
-      expect.objectContaining({ cardId: ops.id, runId: "run-shared-board" }),
-    ]);
+    // Multi-claim era (owner directive 2026-11-25, port of the r1 rework):
+    // both passes snapshot the worker idle, and the claim-time fence admits
+    // both starts because the bound has room. Invariants independent of the
+    // bound: each card starts exactly once, run ids are distinct, and the
+    // owner's active-claim count stays within MAX_OWNER_ACTIVE_CLAIMS.
+    const started = results.flatMap((result) => result.started);
+    expect(started).toHaveLength(2);
+    expect(new Set(started.map((startedRun) => startedRun.cardId))).toEqual(
+      new Set([ops.id, product.id]),
+    );
+    expect(new Set(started.map((startedRun) => startedRun.runId)).size).toBe(2);
+    expect(run).toHaveBeenCalledTimes(2);
+    for (const result of results) {
+      expect(result.startFailures).toEqual([]);
+    }
     await expectStored(ops.id, {
       status: "running",
       metadata: { claim: { ownerId: "shared-worker" } },
     });
-    await expectStatus(product.id, "ready");
+    await expectStored(product.id, {
+      status: "running",
+      metadata: { claim: { ownerId: "shared-worker" } },
+    });
+    await expect(store.listClaims("shared-worker")).resolves.toHaveLength(2);
   });
 
   it.each(["execution", "logging"] as const)(

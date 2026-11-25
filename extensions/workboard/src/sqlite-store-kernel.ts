@@ -49,6 +49,7 @@ import { readSessionLinkedCardIds } from "./sqlite-store-session-links.js";
 import { WorkboardSqliteSessionsBoardStore } from "./sqlite-store-sessions-board.js";
 import { bindNull, insertCard, prepareWorkboardUpsert } from "./sqlite-store-write.js";
 import {
+  MAX_OWNER_ACTIVE_CLAIMS,
   MAX_WORKER_CONTEXT_PARENTS,
   MAX_WORKER_CONTEXT_RECENT_CARDS,
   workboardCardConsumesOwnerSlot,
@@ -143,6 +144,7 @@ class WorkboardSqliteCardStore implements SyncStore<WorkboardCardStore> {
             eb.and([eb("claim_json", "is not", null), eb("status", "!=", "done")]),
           ]),
         );
+      let ownerActiveClaims = 0;
       for (const row of iterateSqliteQuerySync(this.db, candidates)) {
         const card = {
           // SAFETY: insertCard persists WorkboardCard.status; this keeps readCard's required-string boundary.
@@ -158,7 +160,10 @@ class WorkboardSqliteCardStore implements SyncStore<WorkboardCardStore> {
             : undefined,
         };
         if (workboardCardConsumesOwnerSlot(card, now) && workboardCardSlotOwner(card) === ownerId) {
-          return "owner_busy";
+          ownerActiveClaims += 1;
+          if (ownerActiveClaims >= MAX_OWNER_ACTIVE_CLAIMS) {
+            return "owner_busy";
+          }
         }
       }
       insertCard(this.db, value.card);
