@@ -23,7 +23,7 @@ import {
 import { workboardSessionKeyForCard } from "./session-link.js";
 import { cardBoardId } from "./store-card-helpers.js";
 import {
-  workboardBoardOwnerSlotLimit,
+  MAX_OWNER_ACTIVE_CLAIMS,
   workboardCardConsumesOwnerSlot,
   workboardCardSlotOwner,
 } from "./store-constants.js";
@@ -152,14 +152,7 @@ async function runWorkboardDispatch(
   const cards = await params.store.list();
   const candidates = directCard ? [directCard] : await params.store.list({ boardId });
   const ownerOverride = params.options?.ownerId?.trim() || undefined;
-  const { boards } = await params.store.listBoards();
-  const boardsById = new Map(boards.map((board) => [board.id, board]));
-  const ownerSlotLimit = (card: WorkboardCard) =>
-    workboardBoardOwnerSlotLimit(boardsById.get(cardBoardId(card)));
-  // Owner capacity is shared across boards; each card's board sets how much of it may be used.
-  const activeByOwner = new Map<string, number>();
-  const ownerHasRoom = (owner: string, card: WorkboardCard) =>
-    (activeByOwner.get(owner) ?? 0) < ownerSlotLimit(card);
+  const startedOwners = new Set<string>();
   // Allow one fallback per worker slot without draining the queue during an outage.
   const maxAttempts = maxStarts * 2;
   let attemptedStarts = 0;
@@ -169,12 +162,13 @@ async function runWorkboardDispatch(
     if (maxStarts <= 0) {
       return { cards: [] };
     }
+    const runningOwnerClaims = new Map<string, number>();
     for (const card of cards) {
       if (!workboardCardConsumesOwnerSlot(card, now)) {
         continue;
       }
-      const owner = workboardCardSlotOwner(card);
-      activeByOwner.set(owner, (activeByOwner.get(owner) ?? 0) + 1);
+      const runningOwner = workboardCardSlotOwner(card);
+      runningOwnerClaims.set(runningOwner, (runningOwnerClaims.get(runningOwner) ?? 0) + 1);
     }
     const selected: WorkboardCard[] = [];
     const fallback: WorkboardCard[] = [];
@@ -193,8 +187,8 @@ async function runWorkboardDispatch(
                 card.status !== "todo" &&
                 card.status !== "ready"
               ? `Card cannot start from ${card.status}; move it to backlog, todo, or ready first.`
-              : !ownerHasRoom(owner, card)
-                ? `Owner ${owner} already has ${activeByOwner.get(owner)} active Workboard card(s); this board allows ${ownerSlotLimit(card)}. Complete or stop one before starting another card.`
+              : (runningOwnerClaims.get(owner) ?? 0) >= MAX_OWNER_ACTIVE_CLAIMS
+                ? `Owner ${owner} already has active Workboard work; complete or stop it before starting another card.`
                 : undefined;
       if (rejection !== undefined) {
         if (mode === "exact") {
@@ -223,7 +217,7 @@ async function runWorkboardDispatch(
     if (started.length >= maxStarts || attemptedStarts >= maxAttempts) {
       break;
     }
-    if (!ownerHasRoom(ownerId, card)) {
+    if (startedOwners.has(ownerId)) {
       continue;
     }
     const sessionKey = workboardSessionKeyForCard(card);
@@ -540,7 +534,7 @@ async function runWorkboardDispatch(
             execution: acceptedExecution,
           })
           .catch(() => undefined)) ?? acceptedCard;
-      activeByOwner.set(ownerId, (activeByOwner.get(ownerId) ?? 0) + 1);
+      startedOwners.add(ownerId);
       started.push({
         cardId: updated.id,
         title: updated.title,
