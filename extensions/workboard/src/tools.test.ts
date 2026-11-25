@@ -461,9 +461,13 @@ describe("workboard tools", () => {
     ).rejects.toThrow(/claimed/);
 
     const claimed = await runTool(tools, "claim", { id: parent.id });
-    expect(claimed.card).toMatchObject({
+    // Slim echo (card 609ef9bd): claim reports {id, status, changed, token};
+    // the redacted claim token stays pinned via workboard_read below.
+    expect(claimed).toMatchObject({
+      id: parent.id,
       status: "running",
-      metadata: { claim: { ownerId: "main", token: "[redacted]" } },
+      changed: expect.arrayContaining(["metadata.claim", "status"]),
+      token: expect.any(String),
     });
     const read = await runTool(tools, "read", { id: parent.id });
     expect(read.workerContext).toContain("Parent");
@@ -473,8 +477,12 @@ describe("workboard tools", () => {
       token: claimed.token,
       status: "review",
     });
-    expect(released.card).toMatchObject({ status: "review" });
-    expect((released.card as { metadata?: { claim?: unknown } }).metadata?.claim).toBeUndefined();
+    // Slim echo: release reports {id, status, changed} without the full card.
+    expect(released).toMatchObject({ id: parent.id, status: "review" });
+    const releasedCard = (await store.get(parent.id)) as {
+      metadata?: { claim?: unknown };
+    };
+    expect(releasedCard.metadata?.claim).toBeUndefined();
     const token = (await runTool(tools, "claim", { id: parent.id })).token as string;
     const pendingProof = await runTool(tools, "proof", {
       id: parent.id,
@@ -490,10 +498,17 @@ describe("workboard tools", () => {
       createdCardIds: [child.id],
       proofId: pendingProof.proofId,
     });
-    expect(completed.card).toMatchObject({
-      status: "done",
-      metadata: { proof: [{ id: pendingProof.proofId, status: "passed" }] },
-    });
+    // Slim echo: complete reports {id, status, changed} without the full card;
+    // the proof trail stays pinned via the store read below.
+    expect(completed).toMatchObject({ id: parent.id, status: "done" });
+    const completedCard = (await store.get(parent.id)) as {
+      status: string;
+      metadata?: { proof?: Array<{ id: string; status: string }> };
+    };
+    expect(completedCard.status).toBe("done");
+    expect(completedCard.metadata?.proof).toEqual([
+      { id: pendingProof.proofId, status: "passed" },
+    ]);
 
     const dispatch = await runTool(tools, "dispatch", {});
     expect(dispatch.promoted).toEqual([expect.objectContaining({ id: child.id, status: "ready" })]);

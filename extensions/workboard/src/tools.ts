@@ -115,6 +115,11 @@ const toolSchemas = {
       Type.String({ description: "Claim token for claimed parent or child cards." }),
     ),
   }),
+  claims: strictObject({
+    ownerId: Type.Optional(
+      Type.String({ description: "Only claims held by this owner. Default: all owners." }),
+    ),
+  }),
   claim: strictObject({
     id: cardIdField(),
     ttlSeconds: Type.Optional(Type.Number({ description: "Claim TTL in seconds." })),
@@ -296,11 +301,7 @@ export function createWorkboardTools(params: {
       label: "Workboard Claims",
       description:
         "List active Workboard claims (read-only). Shows which card and session holds each owner slot — use to diagnose 'owner busy' claim fences. Optional ownerId filter; omit for the full fence map.",
-      parameters: strictObject({
-        ownerId: Type.Optional(
-          Type.String({ description: "Only claims held by this owner. Default: all owners." }),
-        ),
-      }),
+      parameters: toolSchemas.claims,
       execute: async (_toolCallId, rawParams) => {
         const record = rawParams as Record<string, unknown>;
         const ownerId = typeof record.ownerId === "string" ? record.ownerId : undefined;

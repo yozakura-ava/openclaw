@@ -402,6 +402,26 @@ describe("workboard sqlite batch card persistence", () => {
       );
     },
   );
+
+  it.each(["constraint", "binding"])(
+    "rolls back earlier batches, grouped writes, and claims after a later child %s fails",
+    async (fault) => {
+      const dbPath = databasePath();
+      const sibling = fixtureCard(0);
+      const target = fixtureCard(2);
+      const postgresInput = workboardTestDatabaseInput();
+      if (postgresInput) {
+        const result = await runPostgresGroupedRollback(
+          { dbPath, postgresInput },
+          { kind: "groupedRollback", sibling, target, fault },
+        );
+        expect(result).toMatchObject({
+          failure:
+            fault === "constraint"
+              ? { error: { message: expect.stringContaining("UNIQUE constraint failed") } }
+              : { name: "TypeError" },
+          target: persisted(target),
+          sibling: persisted(sibling),
         });
         expect(result).toHaveProperty("board", undefined);
         return;

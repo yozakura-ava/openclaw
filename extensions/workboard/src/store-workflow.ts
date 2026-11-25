@@ -251,15 +251,6 @@ export class WorkboardWorkflowStore extends WorkboardPromoteStore {
       // the fence branch and never reach this guard. Without it a stale
       // orchestrator can attach a new claim token to a terminal card and
       // silently re-open the work surface.
-      if (guarded.status === "done") {
-        recordClaimConflict({
-          kind: "claim_on_done",
-          cardId: id,
-          attemptedOwnerId: ownerId,
-          at: now,
-        });
-        throw new Error("card is completed.");
-      }
       const expectedAuthority = options.expectedAuthority;
       if (
         expectedAuthority &&
@@ -276,6 +267,18 @@ export class WorkboardWorkflowStore extends WorkboardPromoteStore {
           ))
       ) {
         throw new Error("card workspace authority changed before claim.");
+      }
+      // Terminal-card guard (staging line): a done card must never accept a
+      // new claim — this also covers the no-expectedAuthority direct-claim
+      // path where the authority check above cannot judge status drift.
+      if (guarded.status === "done") {
+        recordClaimConflict({
+          kind: "claim_on_done",
+          cardId: id,
+          attemptedOwnerId: ownerId,
+          at: now,
+        });
+        throw new Error("card is completed.");
       }
       const existingClaim = guarded.metadata?.claim;
       const activeClaim =
