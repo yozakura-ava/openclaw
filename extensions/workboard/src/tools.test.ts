@@ -513,8 +513,11 @@ describe("workboard tools", () => {
       metadata?: { proof?: Array<{ id: string; status: string }> };
     };
     expect(completedCard.status).toBe("done");
+    // Partial match, exactly like the 11.6 original and the fork head
+    // (42a205a4): proof rows natively carry command/createdAt from
+    // normalizeProofInput (byte-identical in both lines).
     expect(completedCard.metadata?.proof).toEqual([
-      { id: pendingProof.proofId, status: "passed" },
+      expect.objectContaining({ id: pendingProof.proofId, status: "passed" }),
     ]);
 
     const dispatch = await runTool(tools, "dispatch", {});
