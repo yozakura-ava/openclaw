@@ -36,13 +36,18 @@ function cardMutationResult(payload: { status?: unknown }) {
  */
 export function changedCardFields(before: WorkboardCard, after: WorkboardCard): string[] {
   const changed: string[] = [];
+  // Diff views are Record<string, unknown> rather than the nominal aliases:
+  // the field walk compares arbitrary string keys, which the closed record
+  // types don't index (TS7053 under strict).
+  const beforeFields: Record<string, unknown> = before;
+  const afterFields: Record<string, unknown> = after;
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (CARD_DIFF_IGNORED_KEYS.has(key)) {
       continue;
     }
     if (key === "metadata") {
-      const beforeMeta = before.metadata ?? {};
-      const afterMeta = after.metadata ?? {};
+      const beforeMeta: Record<string, unknown> = before.metadata ?? {};
+      const afterMeta: Record<string, unknown> = after.metadata ?? {};
       for (const metaKey of new Set([...Object.keys(beforeMeta), ...Object.keys(afterMeta)])) {
         if (!isDeepStrictEqual(beforeMeta[metaKey], afterMeta[metaKey])) {
           changed.push(`metadata.${metaKey}`);
@@ -50,7 +55,7 @@ export function changedCardFields(before: WorkboardCard, after: WorkboardCard): 
       }
       continue;
     }
-    if (!isDeepStrictEqual(before[key], after[key])) {
+    if (!isDeepStrictEqual(beforeFields[key], afterFields[key])) {
       changed.push(key);
     }
   }

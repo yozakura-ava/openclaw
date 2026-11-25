@@ -333,7 +333,7 @@ describe("workboard sqlite batch card persistence", () => {
     },
   );
 
-  it.each([
+  it.each<[string, Partial<WorkboardCard> & { occupiers?: number }, string]>([
     [
       "completed execution",
       { status: "done", execution: execution("occupied") },
@@ -367,7 +367,7 @@ describe("workboard sqlite batch card persistence", () => {
       },
       "updated",
     ],
-  ] satisfies Array<[string, Partial<WorkboardCard> & { occupiers?: number }, string]>)(
+  ])(
     "preserves owner capacity for %s",
     async (_name, card, expected) => {
       await using stores = openKernel();
