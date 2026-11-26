@@ -72,6 +72,7 @@ CREATE TABLE "workboard_card_comments" (
   "body" text COLLATE "C" NOT NULL,
   "created_at" bigint NOT NULL,
   "updated_at" bigint,
+  "posted_by" text COLLATE "C",
   PRIMARY KEY ("id")
 );
 

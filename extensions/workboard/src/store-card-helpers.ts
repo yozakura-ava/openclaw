@@ -329,6 +329,36 @@ export function assertCanMutateClaimedCard(
   }
 }
 
+/**
+ * addComment-local carve-out of the claim fence. A claimed card accepts a
+ * comment from a NON-OWNER scope only when the scope is AUTHENTICATED (non-empty
+ * `ownerId`) AND carries the explicit `authorizeCommentAppend` marker. Anonymous
+ * or marker-less scopes fall through to the shared
+ * `assertCanMutateClaimedCard` semantics; comment mutations are append-only
+ * metadata, which is what makes the carve-out safe. Non-comment mutations never
+ * use this function and keep the strict shared fence.
+ */
+export function assertCanAppendComment(
+  card: WorkboardCard,
+  scope: WorkboardMutationScope | undefined,
+) {
+  const claim = card.metadata?.claim;
+  if (!claim) {
+    return;
+  }
+  const ownerId = normalizeOptionalString(scope?.ownerId);
+  const token = normalizeOptionalString(scope?.token);
+  if (
+    ownerId &&
+    ownerId !== claim.ownerId &&
+    !safeEqualSecret(token, claim.token) &&
+    scope?.authorizeCommentAppend === true
+  ) {
+    return;
+  }
+  assertCanMutateClaimedCard(card, scope);
+}
+
 export function retryBudgetExhausted(card: WorkboardCard): boolean {
   const maxRetries = card.metadata?.automation?.maxRetries;
   return Boolean(maxRetries && (card.metadata?.failureCount ?? 0) > maxRetries);
