@@ -207,6 +207,13 @@ export type WorkboardNotificationEventsInput = WorkboardNotificationListOptions 
 export type WorkboardMutationScope = {
   ownerId?: unknown;
   token?: unknown;
+  /**
+   * Explicit marker authorizing comment-append on a claimed card. Only
+   * meaningful when combined with a non-empty authenticated `ownerId`; ignored
+   * (and never a bypass) for anonymous/absent scopes. See
+   * `assertCanAppendComment` in store-card-helpers.ts.
+   */
+  authorizeCommentAppend?: unknown;
 };
 
 export type WorkboardDiagnosticsResult = {
