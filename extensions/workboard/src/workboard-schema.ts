@@ -117,7 +117,8 @@ export const WORKBOARD_SCHEMA_SQL = `
       ordinal INTEGER NOT NULL,
       body TEXT NOT NULL,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER
+      updated_at INTEGER,
+      posted_by TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS workboard_card_comments_card_idx
       ON workboard_card_comments(card_id, ordinal);

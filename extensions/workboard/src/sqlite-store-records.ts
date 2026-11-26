@@ -290,6 +290,7 @@ function readMetadata(
     body: requiredString(child, "body"),
     createdAt: requiredNumber(child, "created_at"),
     updatedAt: numberValue(child, "updated_at"),
+    postedBy: stringValue(child, "posted_by"),
   }));
   const links = readChildren("workboard_card_links", (child) => ({
     id: requiredString(child, "id"),

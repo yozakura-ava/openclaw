@@ -196,6 +196,7 @@ export function insertCard(
     body: (entry) => entry.body,
     created_at: (entry) => entry.createdAt,
     updated_at: (entry) => bindNull(entry.updatedAt),
+    posted_by: (entry) => bindNull(entry.postedBy),
   });
   insertChildren(db, "workboard_card_links", card.id, metadata?.links, {
     id: (entry) => entry.id,

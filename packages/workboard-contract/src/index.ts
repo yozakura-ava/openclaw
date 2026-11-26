@@ -152,6 +152,9 @@ export type WorkboardComment = {
   body: string;
   createdAt: number;
   updatedAt?: number;
+  /** Authenticated poster identity (scope.ownerId), when the comment was
+   * appended under the verdict self-posting carve-out. */
+  postedBy?: string;
 };
 
 export type WorkboardLink = {

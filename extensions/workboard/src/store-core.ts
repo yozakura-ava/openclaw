@@ -14,6 +14,7 @@ import type { PersistedWorkboardCard } from "./persistence-types.js";
 import { normalizeAutomationPatch, normalizeCardAutomation } from "./store-automation.js";
 import { WorkboardBoardStore } from "./store-boards.js";
 import {
+  assertCanAppendComment,
   assertCanMutateClaimedCard,
   cardBoardId,
   cardParentIds,
@@ -686,9 +687,18 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     if (!body) {
       throw new Error("comment body is required.");
     }
-    const comment = { id: randomUUID(), body, createdAt: now };
+    const comment = {
+      id: randomUUID(),
+      body,
+      createdAt: now,
+      // Record the authenticated poster identity when present (verdict
+      // self-posting carve-out, card fefc020a). Optional on the contract type.
+      ...(normalizeOptionalString(scope?.ownerId)
+        ? { postedBy: normalizeOptionalString(scope?.ownerId) }
+        : {}),
+    };
     return await this.updateMetadata(id, (existing) => {
-      assertCanMutateClaimedCard(existing, scope);
+      assertCanAppendComment(existing, scope);
       return {
         ...existing.metadata,
         comments: [...(existing.metadata?.comments ?? []), comment].slice(-MAX_CARD_COMMENTS),

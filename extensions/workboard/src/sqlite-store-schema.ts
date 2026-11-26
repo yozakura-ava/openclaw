@@ -48,6 +48,15 @@ function ensureWorkboardSchema(db: DatabaseSync): void {
       db.exec(`ALTER TABLE workboard_boards ADD COLUMN ${column} TEXT`);
     }
   }
+  const commentColumns = new Set(
+    db
+      .prepare("PRAGMA table_info(workboard_card_comments)")
+      .all()
+      .flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
+  );
+  if (!commentColumns.has("posted_by")) {
+    db.exec("ALTER TABLE workboard_card_comments ADD COLUMN posted_by TEXT");
+  }
   const migrationId = `schema-${SCHEMA_VERSION}`;
   const current = db
     .prepare("SELECT 1 AS found FROM workboard_schema_migrations WHERE id = ?")
