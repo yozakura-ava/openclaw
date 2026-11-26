@@ -407,6 +407,7 @@ function normalizeComment(
     body,
     createdAt,
     updatedAt: normalizeTimestamp(record.updatedAt, 0) || undefined,
+    postedBy: normalizeOptionalString(record.postedBy) || undefined,
   });
 }
 
