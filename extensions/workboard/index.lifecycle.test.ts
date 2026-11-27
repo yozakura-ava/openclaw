@@ -23,20 +23,10 @@ it("discovers tool schemas without creating storage and persists executed tools"
     {
       await using discovery = registerGeneration(plugin.register, "tool-discovery");
       const tools = discovery.tools();
-      // Pin (card 04985619, 2026-11-27, test-debt hygiene): `workboard_claims` was
-      // registered in src/tools.ts by commit 88ec6bf4401 but never added to
-      // WORKBOARD_CARD_TOOL_NAMES in src/workspace-access.ts, so discovery returns one
-      // more tool than the contract name lists. The omission also leaves the tool out of
-      // confinedToolNames for sandboxed sessions, so the fix is a wiring change owned by
-      // the workboard wiring lane, not the test lane. This pin names the known extra tool
-      // instead of mass-relaxing the assertion; remove the pin when workspace-access.ts
-      // lists "workboard_claims".
-      const PINNED_UNREGISTERED_TOOL_NAMES = ["workboard_claims"];
       expect(tools.map((tool) => tool.name).toSorted()).toEqual(
         [
           ...WORKBOARD_CARD_TOOL_NAMES,
           ...WORKBOARD_SESSIONS_BOARD_TOOL_NAMES,
-          ...PINNED_UNREGISTERED_TOOL_NAMES,
         ].toSorted(),
       );
       const create = tools.find((tool) => tool.name === "workboard_create")!;
