@@ -11,7 +11,7 @@ import { useAutoCleanupTempDirTracker } from "openclaw/plugin-sdk/test-env";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PersistedWorkboardCard, WorkboardCardStore } from "./persistence-types.js";
 import { workboardSqliteBackendEntrypoint } from "./sqlite-backend-entrypoint.test-support.js";
-import { MAX_CARD_METADATA_BYTES, MAX_RUN_ID_LENGTH } from "./store-constants.js";
+import { MAX_CARD_METADATA_BYTES, MAX_OWNER_ACTIVE_CLAIMS, MAX_RUN_ID_LENGTH } from "./store-constants.js";
 import { contains, expectRejected, expectStored, fakeClock } from "./store-family.test-support.js";
 import { WorkboardStore } from "./store.js";
 import { createWorkboardSqliteStores } from "./test/database-config.js";
@@ -326,20 +326,31 @@ describe("WorkboardStore", () => {
     },
   );
 
-  it("allows only one cross-host claim per owner", async () => {
+  // Card 04985619 (2026-11-27): rewritten for MAX_OWNER_ACTIVE_CLAIMS = 3 (store-constants.ts;
+  // owner directive 2026-11-25, card 7935f55f, commit 88ec6bf4401). The old single-claim
+  // expectation here was the last stale assertion left from the bound-1 fence.
+  it("allows up to three cross-host claims per owner (MAX_OWNER_ACTIVE_CLAIMS)", async () => {
     await using harness = createConcurrentSqliteHarness("openclaw-workboard-claim-race-");
     const { operation: first, host: second } = harness;
-    const firstCard = await createCard(first, "First", { status: "ready", agentId: "worker" });
-    const secondCard = await createCard(first, "Second", { status: "ready", agentId: "worker" });
+    const cards = [];
+    for (let i = 0; i < 4; i += 1) {
+      cards.push(await createCard(first, `Card ${i + 1}`, { status: "ready", agentId: "worker" }));
+    }
 
     const claims = await Promise.allSettled([
-      first.claim(firstCard.id, { ownerId: "worker" }),
-      second.claim(secondCard.id, { ownerId: "worker" }),
+      first.claim(cards[0].id, { ownerId: "worker" }),
+      second.claim(cards[1].id, { ownerId: "worker" }),
+      first.claim(cards[2].id, { ownerId: "worker" }),
+      second.claim(cards[3].id, { ownerId: "worker" }),
     ]);
 
-    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(
+      MAX_OWNER_ACTIVE_CLAIMS,
+    );
     expect(claims.filter((claim) => claim.status === "rejected")).toHaveLength(1);
-    expect((await first.list()).filter((card) => card.status === "running")).toHaveLength(1);
+    expect((await first.list()).filter((card) => card.status === "running")).toHaveLength(
+      MAX_OWNER_ACTIVE_CLAIMS,
+    );
   });
 
   test("keeps SQLite files private, tables strict, and unresolved executions intact on reopen", async () => {
