@@ -678,8 +678,17 @@ export class WorkboardWorkflowStore extends WorkboardPromoteStore {
   ): Promise<WorkboardCard> {
     return await this.enqueueMutation(async () => {
       const existing = await this.requireCard(id);
-      assertCanMutateClaimedCard(existing, scope === null ? undefined : scope);
       const now = Date.now();
+      const staleClaim = existing.metadata?.claim;
+      const claimExpired = isWorkboardClaimReclaimable(staleClaim, now);
+      // Expired-claim handback (card f97257ba): a claim past its expiresAt plus
+      // the reclaim grace no longer fences reclaim — the same liveness rule the
+      // claim path uses when it treats expired claims as absent. Staleness
+      // evidence (expiredAt + heartbeat age) is appended to the reclaim comment.
+      // Live claims keep the strict fence.
+      if (!claimExpired) {
+        assertCanMutateClaimedCard(existing, scope === null ? undefined : scope);
+      }
       const reason =
         normalizeBoundedString(input.reason, undefined, 1000, "reclaim reason") ??
         "Workboard claim reclaimed.";
@@ -698,7 +707,15 @@ export class WorkboardWorkflowStore extends WorkboardPromoteStore {
             ...existing.metadata,
             claim: undefined,
             attempts: closeRunningAttempts(existing.metadata?.attempts, now, "stopped", reason),
-            comments: appendComment(existing.metadata?.comments, reason, now),
+            comments: appendComment(
+              existing.metadata?.comments,
+              claimExpired && staleClaim && typeof staleClaim.expiresAt === "number"
+                ? `${reason} [expired-claim handback: expiresAt=${new Date(
+                    staleClaim.expiresAt,
+                  ).toISOString()}, heartbeatAgeMs=${now - (staleClaim.lastHeartbeatAt ?? staleClaim.claimedAt)}]`
+                : reason,
+              now,
+            ),
             stale: null,
           },
         },
