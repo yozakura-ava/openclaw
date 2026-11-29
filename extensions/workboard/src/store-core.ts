@@ -732,6 +732,77 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     }));
   }
 
+  /**
+   * Demote or unlink a parent/child dependency pair. Documented contract:
+   * docs/skills/workboard-management/dep-gate-blocked-parent-recovery.md
+   * (card d844a0c4; exposed by card cfbd808f).
+   *
+   * `demote` (default) rewrites BOTH sides of the pair — the child's
+   * `parent` link and the parent's `child` link — to `relates_to` with
+   * `targetCardId` kept, so lineage stays traceable while the dep gate
+   * (which reads `parent`-typed links) no longer binds the child. `unlink`
+   * removes both links; use only when the relationship itself is spurious.
+   * Other dependency links on the child are left untouched, so a
+   * multi-parent child stays gated by its remaining parents.
+   *
+   * Both cards are mutation-scoped (`assertCanMutateClaimedCard` on each);
+   * if the pair is not present on BOTH cards the call throws — no silent
+   * success, no partial demotion. The write runs inside the mutation queue
+   * and re-reads both cards, so a concurrent edit fails loudly via the
+   * optimistic-concurrency window instead of clobbering.
+   */
+  async linkDemote(
+    childId: string,
+    parentId: string,
+    options: { mode?: "demote" | "unlink"; scope?: WorkboardMutationScope } = {},
+  ): Promise<{ child: WorkboardCard; parent: WorkboardCard }> {
+    return await this.enqueueMutation(async () => {
+      if (childId.trim() === parentId.trim()) {
+        throw new Error("parent and child cards must differ.");
+      }
+      const child = await this.get(childId);
+      const parent = await this.get(parentId);
+      if (!child) {
+        throw new Error(`card not found: ${childId}`);
+      }
+      if (!parent) {
+        throw new Error(`card not found: ${parentId}`);
+      }
+      assertCanMutateClaimedCard(child, options.scope);
+      assertCanMutateClaimedCard(parent, options.scope);
+      const mode = options.mode === "unlink" ? "unlink" : "demote";
+      const childLinkIndex = (child.metadata?.links ?? []).findIndex(
+        (link) => link.type === "parent" && link.targetCardId === parentId,
+      );
+      const parentLinkIndex = (parent.metadata?.links ?? []).findIndex(
+        (link) => link.type === "child" && link.targetCardId === childId,
+      );
+      if (childLinkIndex < 0 || parentLinkIndex < 0) {
+        throw new Error(`dependency link pair not found: ${childId} -> ${parentId}`);
+      }
+      const rewriteLinks = (card: WorkboardCard, index: number): WorkboardLink[] => {
+        const links = [...(card.metadata?.links ?? [])];
+        if (mode === "unlink") {
+          links.splice(index, 1);
+        } else {
+          const link = links[index];
+          if (!link) {
+            throw new Error(`dependency link missing at index ${index} on card ${card.id}`);
+          }
+          links[index] = { ...link, type: "relates_to" };
+        }
+        return links;
+      };
+      await this.updateCard(parent, {
+        metadata: { ...parent.metadata, links: rewriteLinks(parent, parentLinkIndex) },
+      });
+      const nextChild = await this.updateCard(child, {
+        metadata: { ...child.metadata, links: rewriteLinks(child, childLinkIndex) },
+      });
+      return { child: nextChild, parent: (await this.requireCard(parentId)) };
+    });
+  }
+
   async linkCards(
     parentId: string,
     childId: string,
