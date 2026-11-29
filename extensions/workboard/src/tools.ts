@@ -115,6 +115,19 @@ const toolSchemas = {
       Type.String({ description: "Claim token for claimed parent or child cards." }),
     ),
   }),
+  link_demote: strictObject({
+    childId: cardIdField(),
+    parentId: cardIdField(),
+    mode: Type.Optional(
+      Type.Union([Type.Literal("demote"), Type.Literal("unlink")], {
+        description:
+          'demote (default): both links become relates_to (lineage kept). unlink: both links removed — only for spurious relationships.',
+      }),
+    ),
+    token: Type.Optional(
+      Type.String({ description: "Claim token, only when either card is claimed." }),
+    ),
+  }),
   claims: strictObject({
     ownerId: Type.Optional(
       Type.String({ description: "Only claims held by this owner. Default: all owners." }),
@@ -277,6 +290,31 @@ export function createWorkboardTools(params: {
         const token = record.token as string | undefined;
         return jsonResult({
           card: redactClaimToken(await store.linkCards(parentId, childId, { ownerId, token })),
+        });
+      },
+    },
+    {
+      name: "workboard_link_demote",
+      label: "Workboard Link Demote",
+      description:
+        "Demote (default: both links become relates_to, lineage kept) or unlink a parent/child dependency pair so a completed observation/duplicate child under a legitimately live parent can be closed. Throws if the link pair is not present on BOTH cards; other dependency links are untouched.",
+      parameters: toolSchemas.link_demote,
+      execute: async (_toolCallId, rawParams) => {
+        const record = rawParams as Record<string, unknown>;
+        const childId = readStringParam(record, "childId", { required: true });
+        const parentId = readStringParam(record, "parentId", { required: true });
+        const mode = record.mode as "demote" | "unlink" | undefined;
+        const token = record.token as string | undefined;
+        const beforeChild = await store.get(childId);
+        const beforeParent = await store.get(parentId);
+        const { child, parent } = await store.linkDemote(childId, parentId, {
+          mode,
+          scope: { ownerId, token },
+        });
+        return jsonResult({
+          child: slimCardEcho(beforeChild ?? child, child),
+          parent: slimCardEcho(beforeParent ?? parent, parent),
+          mode: mode === "unlink" ? "unlink" : "demote",
         });
       },
     },

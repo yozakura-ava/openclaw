@@ -827,3 +827,35 @@ describe("workboard terminal status writes", () => {
     },
   );
 });
+
+describe("workboard_link_demote tool", () => {
+  it("registers, demotes both link sides, and reports slim echoes", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const tools = toolSet(store);
+    const demote = expectDefined(tools.get("workboard_link_demote"), "link demote");
+    const parent = await store.create({ title: "live umbrella parent" });
+    const child = await store.create({ title: "observation child", parents: [parent.id] });
+
+    const payload = readPayload(await demote.execute("demote", { childId: child.id, parentId: parent.id }));
+    expect(payload).toMatchObject({ mode: "demote" });
+    const childEcho = payload.child as { changed: string[] };
+    const parentEcho = payload.parent as { changed: string[] };
+    expect(childEcho.changed).toContain("metadata.links");
+    expect(parentEcho.changed).toContain("metadata.links");
+
+    const afterChild = await store.get(child.id);
+    expect(
+      (afterChild?.metadata?.links ?? []).find((link) => link.targetCardId === parent.id)?.type,
+    ).toBe("relates_to");
+  });
+
+  it("surfaces a missing pair as a tool error", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const tools = toolSet(store);
+    const parent = await store.create({ title: "parent" });
+    const child = await store.create({ title: "child" });
+    await expect(
+      tools.get("workboard_link_demote")!.execute("demote", { childId: child.id, parentId: parent.id }),
+    ).rejects.toThrow(/dependency link pair not found/);
+  });
+});
