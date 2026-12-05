@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { WorkboardStore } from "./store.js";
 import { createWorkboardSqliteTestStore } from "./test/sqlite-store.js";
 import { createWorkboardCardMutations } from "./tools-card-mutations.js";
+import { createWorkboardTools } from "./tools.js";
 
 const CORRUPTED_ID = "6b662467\r-2815\r-418a\r-af4e\r-c6c5e7126da3";
 const CLEAN_ID = "6b662467-2815-418a-af4e-c6c5e7126da3";
