@@ -514,7 +514,10 @@ async function collectNativeSubagentResults(
   if (params.ids.length > MAX_WAIT_IDS) {
     throw new ToolInputError(`agents_wait supports at most ${MAX_WAIT_IDS} ids.`);
   }
-  const ids = [...new Set(params.ids.map((id) => id.trim()).filter(Boolean))];
+  // Strip transport-injected CR corruption, not just surrounding whitespace.
+  const ids = [
+    ...new Set(params.ids.map((id) => id.replace(/[\r\n]/g, "").trim()).filter(Boolean)),
+  ];
   if (ids.length === 0) {
     throw new ToolInputError("agents_wait requires at least one non-empty run id.");
   }
