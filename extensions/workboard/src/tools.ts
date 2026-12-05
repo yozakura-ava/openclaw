@@ -479,7 +479,7 @@ export function createWorkboardTools(params: {
         const id = readStringParam(rawParams as Record<string, unknown>, "id", {
           required: true,
         });
-        const attachment = await store.getAttachment(id);
+        const attachment = await store.getAttachment(normalizeId(id));
         if (!attachment) {
           throw new Error(`attachment not found: ${id}`);
         }
@@ -492,7 +492,9 @@ export function createWorkboardTools(params: {
       description: "Delete one Workboard attachment from plugin SQLite KV and the card index.",
       parameters: toolSchemas.attachment_delete,
       execute: scopedCardMutation((id, record, scope) => {
-        const attachmentId = readStringParam(record, "attachmentId", { required: true });
+        const attachmentId = normalizeId(
+          readStringParam(record, "attachmentId", { required: true }),
+        );
         return store.deleteAttachment(id, attachmentId, scope);
       }),
     },

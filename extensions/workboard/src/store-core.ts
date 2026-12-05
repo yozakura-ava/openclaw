@@ -754,6 +754,10 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     options: { mode?: "demote" | "unlink"; scope?: WorkboardMutationScope } = {},
   ): Promise<{ child: WorkboardCard; parent: WorkboardCard }> {
     return await this.enqueueMutation(async () => {
+      // Defensive normalization: transport-injected \r must not defeat the
+      // link-pair compare or the lookups below.
+      childId = normalizeId(childId);
+      parentId = normalizeId(parentId);
       if (childId.trim() === parentId.trim()) {
         throw new Error("parent and child cards must differ.");
       }

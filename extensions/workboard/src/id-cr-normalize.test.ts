@@ -58,3 +58,62 @@ describe("id normalization (CR strip)", () => {
       await expect(store.get("deadbeef-0000-0000-0000-000000000000")).resolves.toBeUndefined();
   });
 });
+
+describe("linkDemote CR normalization (card 4694aeb1)", () => {
+  it("resolves the link pair from CR-corrupted childId/parentId before the compare", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const parent = await store.create({ title: "parent" });
+    const child = await store.create({ title: "child", parents: [parent.id] });
+    const corruptedChild = child.id.split("-").join("\r-");
+    const corruptedParent = parent.id.split("-").join("\r-");
+
+    const { child: afterChild, parent: afterParent } = await store.linkDemote(
+      corruptedChild,
+      corruptedParent,
+    );
+
+    expect(afterChild.metadata?.links?.find((l) => l.targetCardId === parent.id)?.type).toBe(
+      "relates_to",
+    );
+    expect(afterParent.metadata?.links?.find((l) => l.targetCardId === child.id)?.type).toBe(
+      "relates_to",
+    );
+  });
+
+  it("still refuses a corrupted self-demote after normalization", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const card = await store.create({ title: "solo" });
+    const corrupted = card.id.split("-").join("\r-");
+    await expect(store.linkDemote(corrupted, corrupted)).rejects.toThrow(
+      "parent and child cards must differ.",
+    );
+  });
+});
+
+describe("attachment read/delete CR normalization (card 4694aeb1)", () => {
+  it("resolves and deletes an attachment via CR-corrupted ids through the tool surface", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const card = await store.create({ title: "att host" });
+    await store.addAttachment(card.id, {
+      fileName: "note.txt",
+      contentBase64: Buffer.from("hello").toString("base64"),
+    });
+    const withAtt = await store.get(card.id);
+    const attachmentId = withAtt?.metadata?.attachments?.[0]?.id;
+    expect(attachmentId).toBeTruthy();
+    const corruptedAttachmentId = attachmentId!.split("-").join("\r-");
+    const corruptedCardId = card.id.split("-").join("\r-");
+
+    const tools = createWorkboardTools({ store });
+    const read = tools.find((tool) => tool.name === "workboard_attachment_read");
+    expect(read).toBeTruthy();
+    const found = (await read!.execute("call-1", { id: corruptedAttachmentId })) as unknown;
+    expect(JSON.stringify(found)).toContain(attachmentId!);
+
+    const del = tools.find((tool) => tool.name === "workboard_attachment_delete");
+    expect(del).toBeTruthy();
+    await del!.execute("call-2", { id: corruptedCardId, attachmentId: corruptedAttachmentId });
+    const after = await store.get(card.id);
+    expect(after?.metadata?.attachments ?? []).toHaveLength(0);
+  });
+});

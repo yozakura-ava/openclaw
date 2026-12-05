@@ -341,6 +341,13 @@ describe("agents_wait", () => {
     },
   );
 
+  it("strips transport CR corruption from run ids, not just trims (card 4694aeb1)", async () => {
+    addRun("cr-id-run", { resultText: "ok" });
+    const result = await executeWait(["cr\r-id-run"], 0);
+    expect(result.details).toMatchObject({ completed: [{ runId: "cr-id-run" }] });
+    expect(registryEvents.read).toHaveBeenCalledWith(["cr-id-run"]);
+  });
+
   it("projects an authorized collector failure without failing a mixed batch", async () => {
     const failed = addRun("failed", {
       status: "failed",
