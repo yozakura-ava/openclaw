@@ -3,6 +3,7 @@ import type { WorkboardCard } from "@openclaw/workboard-contract";
 import { readStringParam } from "openclaw/plugin-sdk/core";
 import { safeEqualSecret } from "openclaw/plugin-sdk/security-runtime";
 import { asRecord, readStringValue } from "openclaw/plugin-sdk/string-coerce-runtime";
+import { normalizeId } from "./store-normalizers.js";
 import { Type, type TProperties } from "typebox";
 import { redactClaimToken } from "./card-redaction.js";
 import type { WorkboardMutationScope } from "./store-inputs.js";
@@ -92,7 +93,7 @@ export function slimCardEcho(
 export function createWorkboardCardMutations(store: WorkboardStore, ownerId: string) {
   const readParams = async (rawParams: unknown, requireClaim = false) => {
     const record = asRecord(rawParams);
-    const id = readStringParam(record, "id", { required: true });
+    const id = normalizeId(readStringParam(record, "id", { required: true }));
     const token = readStringValue(record.token);
     const card = await store.get(id);
     if (!card) {

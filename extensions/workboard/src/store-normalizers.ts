@@ -67,6 +67,16 @@ import type {
 } from "./store-inputs.js";
 import { isAbsoluteWorkspacePath } from "./workspace-path.js";
 
+/**
+ * Defensive id normalization for tool/store entry points: transport providers
+ * occasionally inject interior \r or \n characters between hyphen groups of
+ * card ids. Strip them (plus trim) before any id is used for lookup.
+ * No behavior change for clean ids.
+ */
+export function normalizeId(value: string): string {
+  return value.replace(/[\r\n]/g, "").trim();
+}
+
 export function normalizeBoardId(value: unknown, fallback?: string): string | undefined {
   const raw = normalizeBoundedString(value, fallback, 80, "board id");
   if (!raw) {

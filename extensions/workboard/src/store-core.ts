@@ -43,6 +43,7 @@ import {
   normalizeBoardId,
   normalizeBoundedString,
   normalizeExecution,
+  normalizeId,
   normalizeLinkType,
   normalizeMetadata,
   normalizeNotes,
@@ -196,7 +197,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
   }
 
   async get(id: string): Promise<WorkboardCard | undefined> {
-    const entry = await this.store.lookup(id.trim());
+    const entry = await this.store.lookup(normalizeId(id));
     return entry?.card;
   }
 
@@ -650,7 +651,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     options: { expectedUpdatedAt?: number } = {},
   ): Promise<WorkboardDeleteResult> {
     return await this.enqueueMutation(async () => {
-      const cardId = id.trim();
+      const cardId = normalizeId(id);
       const deleted =
         options.expectedUpdatedAt === undefined
           ? await this.store.delete(cardId)
