@@ -4,6 +4,7 @@ import { resolveIntegerOption } from "openclaw/plugin-sdk/number-runtime";
 import type { AnyAgentTool, OpenClawPluginToolContext } from "openclaw/plugin-sdk/plugin-entry";
 import { Type } from "typebox";
 import { redactClaimToken } from "./card-redaction.js";
+import { normalizeId } from "./store-normalizers.js";
 import { normalizeCappedStringList } from "./store-string-lists.js";
 import type { WorkboardClaimSummary } from "./store-workflow.js";
 import type { WorkboardStore } from "./store.js";
@@ -327,7 +328,7 @@ export function createWorkboardTools(params: {
       execute: async (_toolCallId, rawParams) => {
         const record = rawParams as Record<string, unknown>;
         const id = readStringParam(record, "id", { required: true });
-        const { card, workerContext } = await store.readWithWorkerContext(id);
+        const { card, workerContext } = await store.readWithWorkerContext(normalizeId(id));
         return jsonResult({
           card: redactClaimToken(card),
           workerContext,
@@ -356,8 +357,8 @@ export function createWorkboardTools(params: {
       execute: async (_toolCallId, rawParams) => {
         const record = rawParams as Record<string, unknown>;
         const id = readStringParam(record, "id", { required: true });
-        const before = await store.get(id);
-        const claimed = await store.claim(id, {
+        const before = await store.get(normalizeId(id));
+        const claimed = await store.claim(normalizeId(id), {
           ownerId,
           ttlSeconds: record.ttlSeconds,
         });
