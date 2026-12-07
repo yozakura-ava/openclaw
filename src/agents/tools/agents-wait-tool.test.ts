@@ -348,10 +348,16 @@ describe("agents_wait", () => {
     expect(registryEvents.read).toHaveBeenCalledWith(["cr-id-run"]);
   });
 
-  it("confines collection to the exact requester incarnation (audit 305e9fd3 row D1b)", async () => {
+  it("confines collection to the requester chat, refusing other parents (audit 305e9fd3 row D1b)", async () => {
     addRun("incarnation-run", { status: "done" }, {
       completionRequesterSessionId: "session-current",
       completionRequesterLifecycleRevision: "rev-2",
+    });
+    // Upstream 12.4 chat-ownership: a lifecycle revision bump (same session id)
+    // does not un-own a run — only a different requester session is refused.
+    addRun("reset-run", { status: "done" }, {
+      completionRequesterSessionId: "session-current",
+      completionRequesterLifecycleRevision: "rev-1",
     });
     const scope = {
       currentSessionKeys: new Set([MAIN]),
@@ -371,6 +377,13 @@ describe("agents_wait", () => {
         expectedRequester: { sessionId: "session-current", lifecycleRevision: "rev-2" },
       }),
     ).resolves.toMatchObject({ runId: "incarnation-run", status: "done" });
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "reset-run",
+        expectedRequester: { sessionId: "session-current", lifecycleRevision: "rev-2" },
+      }),
+    ).resolves.toMatchObject({ runId: "reset-run", status: "done" });
   });
 
   it("projects an authorized collector failure without failing a mixed batch", async () => {

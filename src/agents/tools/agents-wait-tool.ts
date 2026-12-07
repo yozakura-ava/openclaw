@@ -104,8 +104,9 @@ type CollectorOwnerScope = {
   currentSessionKeys: ReadonlySet<string>;
   currentAgentId?: string;
   config?: OpenClawConfig;
-  // Exact requester incarnation confinement (audit 305e9fd3 row D1(b)). The 12.4
-  // registry dropped the exported matcher, so the record-field check lives here.
+  // Requester-chat confinement (audit 305e9fd3 row D1(b)). The 12.4
+  // registry dropped the exported matcher, so the record-field check lives here;
+  // scoping is sessionId-level per upstream 12.4 chat-ownership semantics.
   expectedRequester?: { sessionId: string; lifecycleRevision?: string };
 };
 
@@ -152,10 +153,16 @@ function ownsRun(
   entry: SubagentRunRecord,
   { currentSessionKeys, currentAgentId, config, expectedRequester }: CollectorOwnerScope,
 ): boolean {
+  // Requester-chat confinement (audit 305e9fd3 row D1(b), re-ported to the 12.4 API).
+  // Upstream 12.4 removed the exported matcher and deliberately relaxed scoping to the
+  // owning chat: a lifecycle revision bump (session reset) does NOT un-own a run
+  // (agents-wait-tool.native.test.ts: "reads persisted pending and completed results of
+  // its chat across a reset"). The fork's revision-equality check is therefore not
+  // portable onto the pristine base; confinement here is sessionId equality, and the
+  // completionRequesterLifecycleRevision field is carried for the producer-side card.
   if (
     expectedRequester &&
-    (entry.completionRequesterSessionId !== expectedRequester.sessionId ||
-      entry.completionRequesterLifecycleRevision !== expectedRequester.lifecycleRevision)
+    entry.completionRequesterSessionId !== expectedRequester.sessionId
   ) {
     return false;
   }
