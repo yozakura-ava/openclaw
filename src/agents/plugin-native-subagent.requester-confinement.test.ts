@@ -16,6 +16,8 @@ vi.mock("./agent-tools.async.js", () => ({
     { name: "sessions_spawn", execute: vi.fn() },
     markCollectorReaderTool({
       name: "agents_wait",
+      label: "Wait for agents",
+      description: "Wait for collected agent runs.",
       execute: vi.fn(),
       parameters: { type: "object", properties: {} },
     }),
