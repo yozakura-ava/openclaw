@@ -3,7 +3,7 @@ import type { AnyAgentTool } from "openclaw/plugin-sdk/plugin-entry";
 import { asNonArrayRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { Type } from "typebox";
 import { redactClaimToken, redactDispatchResult } from "./card-redaction.js";
-import { normalizeId } from "./store-normalizers.js";
+import { normalizeId } from "./store-card-helpers.js";
 import type { WorkboardStore } from "./store.js";
 import {
   cardIdField,

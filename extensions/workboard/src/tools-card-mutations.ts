@@ -2,7 +2,7 @@ import type { WorkboardCard } from "@openclaw/workboard-contract";
 import { jsonResult, readStringParam } from "openclaw/plugin-sdk/core";
 import { safeEqualSecret } from "openclaw/plugin-sdk/security-runtime";
 import { asRecord, readStringValue } from "openclaw/plugin-sdk/string-coerce-runtime";
-import { normalizeId } from "./store-normalizers.js";
+import { normalizeId } from "./store-card-helpers.js";
 import { Type, type TProperties } from "typebox";
 import { redactClaimToken } from "./card-redaction.js";
 import type { WorkboardMutationScope } from "./store-inputs.js";
