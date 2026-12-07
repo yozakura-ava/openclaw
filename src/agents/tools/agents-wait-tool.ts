@@ -417,6 +417,9 @@ async function waitForCollectorState(params: CollectorWaitParams) {
             throw callbackAbort;
           }
           params.assertCurrent?.();
+          if (callerAssertion === undefined) {
+            throw new Error("caller assertion was not prepared");
+          }
           callerAssertion.assertCurrent();
           return readWaitState(entries, params.ids, params);
         });
