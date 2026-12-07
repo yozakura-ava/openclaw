@@ -364,3 +364,43 @@ Upstream follow-up: port the generated fixed checks and request-scoped compiler
 hook to [openclaw/lobster](https://github.com/openclaw/lobster), then remove this
 patch and its exact-version guard when a published version passes the Lobster
 runner validation suite and the AOT/codegen-ban probe without the patch.
+
+## Zod 3.25.76 early collection bounds
+
+zod@3.25.76.patch is a local Zod-3 adaptation of the early upper-size rejection
+behavior in Colin McDonnell's upstream Zod commit
+a0ebf970f2d752e5f58527cd2942ff48be4f46bd (colinhacks/zod#6652).
+It is not an upstream Zod-3 release, a cherry-pick, or an A2UI/Zod-4 migration.
+The implementation changes three branches in each of src/v3/types.ts,
+v3/types.js, and v3/types.cjs: oversized array max/exact length and set max
+return the existing aborted result before visiting elements. Set exact size
+already delegates to max/min. No declaration, export, A2UI source, license or
+Zod-4 implementation is replaced.
+
+This mitigates collection traversal only where an upper bound is declared.
+A2UI was retired from this branch by #182109; do not restore it for this fix.
+The remaining Zod 3 graph is resolved through the Discord SDK, while the
+SDK's separately embedded parser requires its own patch. This does
+not add protocol-wide message limits or protect unbounded arrays.
+
+An oversized collection now aborts instead of returning dirty: element and
+outer refinements do not run, and a failing union may report invalid_union
+instead of the dirty branch's too_big. Valid transforms, preprocessing,
+lower-bound failures and wrong-type rejection are covered by regressions.
+The exact-version patch affects consumers resolving the Zod 3.25.76 v3
+implementation. In this graph, zod-to-json-schema resolves Zod 4 and is not
+affected. The separate parser embedded in Discord's SDK and the package's v4
+subpath are not changed. No global advisory clearance is claimed. Keep source attribution and original copyright notices intact.
+
+Run node --test test/scripts/zod3-bounds.regression.mjs and
+node scripts/run-vitest.mjs test/scripts/discord-sdk-zod.test.ts.
+
+The package-patch guard registers only zod@3.25.76 at
+patches/zod@3.25.76.patch. Other versions, paths and package-local patch
+registrations remain rejected; no guard or blanket exception is disabled.
+Remove this registration and patch when a maintained upstream release retains
+Zod 3 public contracts and passes the same baseline/fixed Zod regressions,
+public declaration checks and Canvas bundle checks. Independent full-context
+review and required hosted checks still gate readiness.
+
+Patch SHA-256: 2f14d2000a3645bf519c1a1cc4848a71d55185327a9a976a4f033e7d507b727d
