@@ -3,6 +3,7 @@ import type { AnyAgentTool } from "openclaw/plugin-sdk/plugin-entry";
 import { asNonArrayRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { Type } from "typebox";
 import { redactClaimToken, redactDispatchResult } from "./card-redaction.js";
+import { normalizeId } from "./store-card-helpers.js";
 import type { WorkboardStore } from "./store.js";
 import {
   cardIdField,
@@ -238,7 +239,9 @@ export function createWorkboardOrchestrationTools(params: {
       description: "List persisted Workboard run attempts for one card.",
       parameters: CardIdSchema,
       execute: async (_toolCallId, rawParams) => {
-        const id = readStringParam(asNonArrayRecord(rawParams), "id", { required: true });
+        const id = normalizeId(
+          readStringParam(asNonArrayRecord(rawParams), "id", { required: true }),
+        );
         const result = await store.runs(id);
         return jsonResult({ ...result, card: redactClaimToken(result.card) });
       },
@@ -306,7 +309,9 @@ export function createWorkboardOrchestrationTools(params: {
       description: "Delete a persisted Workboard notification subscription.",
       parameters: toolSchemas.notify_unsubscribe,
       execute: async (_toolCallId, rawParams) => {
-        const id = readStringParam(asNonArrayRecord(rawParams), "id", { required: true });
+        const id = normalizeId(
+          readStringParam(asNonArrayRecord(rawParams), "id", { required: true }),
+        );
         return jsonResult(await store.deleteNotificationSubscription(id));
       },
     },
