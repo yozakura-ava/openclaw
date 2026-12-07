@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { WorkboardCard } from "@openclaw/workboard-contract";
 import { jsonResult, readStringParam } from "openclaw/plugin-sdk/core";
 import { safeEqualSecret } from "openclaw/plugin-sdk/security-runtime";
@@ -13,6 +14,55 @@ type WorkboardCardMutation = (
   record: Record<string, unknown>,
   scope: WorkboardMutationScope,
 ) => Promise<WorkboardCard>;
+
+const CARD_DIFF_IGNORED_KEYS = new Set(["updatedAt"]);
+
+function changedCardFields(before: WorkboardCard, after: WorkboardCard): string[] {
+  const changed: string[] = [];
+  const beforeFields: Record<string, unknown> = before;
+  const afterFields: Record<string, unknown> = after;
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (CARD_DIFF_IGNORED_KEYS.has(key)) {
+      continue;
+    }
+    if (key === "metadata") {
+      const beforeMeta: Record<string, unknown> = before.metadata ?? {};
+      const afterMeta: Record<string, unknown> = after.metadata ?? {};
+      for (const metaKey of new Set([...Object.keys(beforeMeta), ...Object.keys(afterMeta)])) {
+        if (!isDeepStrictEqual(beforeMeta[metaKey], afterMeta[metaKey])) {
+          changed.push(`metadata.${metaKey}`);
+        }
+      }
+      continue;
+    }
+    if (!isDeepStrictEqual(beforeFields[key], afterFields[key])) {
+      changed.push(key);
+    }
+  }
+  return changed.toSorted();
+}
+
+export function slimCardEcho(
+  before: WorkboardCard,
+  after: WorkboardCard,
+  options: { includeToken?: boolean } = {},
+) {
+  const echo: Record<string, unknown> = {
+    id: after.id,
+    status: after.status,
+    changed: changedCardFields(before, after),
+  };
+  if (options.includeToken && after.metadata?.claim) {
+    const tokenChanged = before.metadata?.claim?.token !== after.metadata.claim.token;
+    const callerHoldsClaim =
+      after.metadata.claim.ownerId === before.metadata?.claim?.ownerId ||
+      before.metadata?.claim === undefined;
+    if (tokenChanged && callerHoldsClaim) {
+      echo.token = after.metadata.claim.token;
+    }
+  }
+  return echo;
+}
 
 export function createWorkboardCardMutations(
   store: WorkboardStore,

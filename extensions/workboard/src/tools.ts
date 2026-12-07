@@ -15,6 +15,7 @@ import {
   cardIdField,
   claimTokenField,
   createWorkboardCardMutations,
+  slimCardEcho,
   strictObject,
   workspaceField,
 } from "./tools-card-mutations.js";
