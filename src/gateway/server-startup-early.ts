@@ -8,6 +8,7 @@ import type { GatewayScheduler } from "../infra/gateway-scheduler.js";
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
 import type { PluginRegistry } from "../plugins/registry-types.js";
 import { withPluginRuntimeGatewayContextResolver } from "../plugins/runtime/gateway-request-scope.js";
+import { installPluginDbConnectionGuard } from "../plugins/plugin-db-connection-guard.js";
 import type { GatewayDiscovery } from "./server-discovery-runtime.js";
 import type { GatewayContextResolver } from "./server-methods/types.js";
 import { measureStartup, type GatewayStartupTrace } from "./server-startup-trace.js";
@@ -55,6 +56,9 @@ export async function startGatewayEarlyRuntime(params: {
   startupTrace?: GatewayStartupTrace;
 }) {
   await setSessionMcpRuntimeScheduler(params.scheduler);
+  // Plugin pg clients can surface fatal connection errors as uncaught exceptions;
+  // classify them as recoverable before plugins connect (defect A, e075d56f).
+  installPluginDbConnectionGuard();
   const startSideRuntimes = !params.minimalTestGateway && !params.updateCanary;
   // Startup failure can occur immediately after discovery; publish its owner first.
   params.swapDiscovery(

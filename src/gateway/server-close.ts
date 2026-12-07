@@ -19,6 +19,10 @@ import type { GatewayPluginMetadataOwner } from "../plugins/plugin-metadata-life
 import { hasRetainedPluginRuntimeCloseError } from "../plugins/runtime-close-error.js";
 import type { createPluginRegistryOwner } from "../plugins/runtime.js";
 import { getCanonicalGatewayContextResolver } from "../plugins/runtime/gateway-request-scope.js";
+import {
+  armGatewayShutdownForceExit,
+  resolveGatewayForceExitArming,
+} from "./server-close-force-exit.js";
 import type { PluginServicesHandle } from "../plugins/services.js";
 import { GRACEFUL_CANCEL_TIMEOUT_MS } from "../process/supervisor/cancellation-policy.js";
 import { shutdownProcessSupervisor } from "../process/supervisor/index.js";
@@ -283,6 +287,7 @@ export async function prepareGatewayClose(
       retainedErrors,
       failure,
       exitAfterClose,
+      forceExitAfterClose: opts?.forceExitAfterClose,
     };
   } catch (error) {
     if (!isGatewayCleanupRetainedError(error)) {
@@ -676,6 +681,23 @@ async function closeGatewayResources(
     shutdownLog.warn(`shutdown completed in ${durationMs}ms with warnings: ${warnings.join(", ")}`);
   } else {
     shutdownLog.info(`shutdown completed cleanly in ${durationMs}ms`);
+  }
+  // A terminal (non-restart) close with process lifecycle ownership must end in process exit.
+  // One stray handle can otherwise hang the process forever; the hard-exit watchdog is
+  // cancelled at final settlement and does not cover this window (defect B, e075d56f).
+  // Gate is restartExpectedMs, not the close reason (e075d56f r1 review); embedded/test
+  // hosts stay disarmed via resolveGatewayForceExitArming (Vitest or explicit opt-out).
+  const forceExitArming = resolveGatewayForceExitArming({
+    restart,
+    exitAfterClose: preparation.exitAfterClose,
+    forceExitAfterClose: preparation.forceExitAfterClose,
+    vitest: process.env.VITEST,
+  });
+  if (forceExitArming.armed) {
+    armGatewayShutdownForceExit({
+      logger: shutdownLog,
+      failed: resourceCleanupErrors.length > 0,
+    });
   }
 
   recordGatewayRestartTrace("restart.close.total", durationMs, [
