@@ -32,11 +32,25 @@ describe("native subagent requester confinement", () => {
         const sessionKey = "agent:main:main";
         const runId = "replayed";
         const params = { requestId: "request-1", task: "private task" };
+        const projectedArgs = {
+          task: params.task,
+          taskName: undefined,
+          label: undefined,
+          model: undefined,
+          thinking: undefined,
+          fastMode: undefined,
+          context: undefined,
+          runTimeoutSeconds: undefined,
+          outputSchema: undefined,
+          runtime: "subagent",
+          mode: "run",
+          collect: true,
+        };
         const replayKey = createHash("sha256")
           .update(JSON.stringify([pluginId, sessionId, "parent-run", params.requestId]))
           .digest("hex");
         const fingerprint = createHash("sha256")
-          .update(stableStringify(params))
+          .update(stableStringify(projectedArgs))
           .digest("hex");
         const replay: SubagentRunRecord = {
           runId,
