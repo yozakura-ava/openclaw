@@ -348,6 +348,31 @@ describe("agents_wait", () => {
     expect(registryEvents.read).toHaveBeenCalledWith(["cr-id-run"]);
   });
 
+  it("confines collection to the exact requester incarnation (audit 305e9fd3 row D1b)", async () => {
+    addRun("incarnation-run", { status: "done" }, {
+      completionRequesterSessionId: "session-current",
+      completionRequesterLifecycleRevision: "rev-2",
+    });
+    const scope = {
+      currentSessionKeys: new Set([MAIN]),
+      currentAgentId: "main",
+    } as const;
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "incarnation-run",
+        expectedRequester: { sessionId: "session-stale", lifecycleRevision: "rev-1" },
+      }),
+    ).rejects.toThrow("agents.run not_owner: incarnation-run");
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "incarnation-run",
+        expectedRequester: { sessionId: "session-current", lifecycleRevision: "rev-2" },
+      }),
+    ).resolves.toMatchObject({ runId: "incarnation-run", status: "done" });
+  });
+
   it("projects an authorized collector failure without failing a mixed batch", async () => {
     const failed = addRun("failed", {
       status: "failed",

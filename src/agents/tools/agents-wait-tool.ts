@@ -23,7 +23,10 @@ import { resolveSwarmConfig } from "../subagents/swarm/swarm-config.js";
 import { describeAgentsWaitTool } from "../tool-description-presets.js";
 import type { AnyAgentTool } from "./common.js";
 import { jsonResult, ToolInputError } from "./common.js";
-import { getGatewayToolCallerIdentity } from "./gateway-caller-context.js";
+import {
+  getGatewayToolCallerIdentity,
+  prepareGatewayToolCallerAssertion,
+} from "./gateway-caller-context.js";
 
 const MAX_WAIT_IDS = 1_000;
 
@@ -101,6 +104,9 @@ type CollectorOwnerScope = {
   currentSessionKeys: ReadonlySet<string>;
   currentAgentId?: string;
   config?: OpenClawConfig;
+  // Exact requester incarnation confinement (audit 305e9fd3 row D1(b)). The 12.4
+  // registry dropped the exported matcher, so the record-field check lives here.
+  expectedRequester?: { sessionId: string; lifecycleRevision?: string };
 };
 
 // Hooks see the call ID and may invoke other tools with it. The per-tool marker
@@ -144,8 +150,15 @@ export function readNativeSubagentCollection(details: unknown) {
 
 function ownsRun(
   entry: SubagentRunRecord,
-  { currentSessionKeys, currentAgentId, config }: CollectorOwnerScope,
+  { currentSessionKeys, currentAgentId, config, expectedRequester }: CollectorOwnerScope,
 ): boolean {
+  if (
+    expectedRequester &&
+    (entry.completionRequesterSessionId !== expectedRequester.sessionId ||
+      entry.completionRequesterLifecycleRevision !== expectedRequester.lifecycleRevision)
+  ) {
+    return false;
+  }
   const owner = entry.swarmRequesterSessionKey?.trim();
   if (!owner) {
     return false;
@@ -365,7 +378,21 @@ async function waitForCollectorState(params: CollectorWaitParams) {
       throw params.abortError();
     }
   };
-  // Cover the worker read as well as the parked wait; publications during either need a reread.
+  // Effect-time caller authority (audit 305e9fd3 row D1(c), semantic re-port):
+  // 12.4 renamed the fork's synchronous captureGatewayToolCallerAssertion to
+  // an async prepared-assertion API. It is started WITHOUT awaiting so that
+  // subscription and the first registry read stay synchronous (callers assert
+  // both before yielding); the prepared assertion gates every consumed read
+  // and is released when the wait state settles.
+  const callerAssertionPromise = prepareGatewayToolCallerAssertion().catch(
+    (error: unknown) => ({
+      assertCurrent: () => {
+        throw error instanceof Error ? error : new Error(String(error));
+      },
+      release: () => {},
+    }),
+  );
+  let callerAssertion: Awaited<typeof callerAssertionPromise> | undefined;
   const unsubscribe = subscribeSubagentRunChanges("persistence", wake);
   params.signal?.addEventListener("abort", wake, { once: true });
   try {
@@ -376,12 +403,14 @@ async function waitForCollectorState(params: CollectorWaitParams) {
       let callbackAbort: Error | undefined;
       try {
         const prepared = await prepareSubagentRunsByRunIds(params.ids);
+        callerAssertion ??= await callerAssertionPromise;
         read = prepared.consume((entries) => {
           if (params.signal?.aborted) {
             callbackAbort = params.abortError();
             throw callbackAbort;
           }
           params.assertCurrent?.();
+          callerAssertion.assertCurrent();
           return readWaitState(entries, params.ids, params);
         });
       } catch (error) {
@@ -439,6 +468,7 @@ async function waitForCollectorState(params: CollectorWaitParams) {
     clearTimeout(timer);
     unsubscribe();
     params.signal?.removeEventListener("abort", wake);
+    callerAssertion?.release();
   }
 }
 
@@ -526,6 +556,7 @@ async function collectNativeSubagentResults(
     waitForAll: params.awaitResults,
     signal: params.signal,
     assertCurrent: params.assertCurrent,
+    expectedRequester: params.expectedRequester,
     abortError: () => createAbortError("agents_wait aborted."),
   });
   // Every harness runs tools under its admitted run, so collection settles that run's receipts.
