@@ -1182,6 +1182,27 @@ describe("runGatewayLoop", () => {
       });
     });
   });
+
+  it("arms a final hard-exit watchdog after a clean systemd handoff", async () => {
+    process.env.OPENCLAW_SYSTEMD_UNIT = "openclaw-gateway.service";
+    mocks.restartGatewayProcessWithFreshPid.mockReturnValueOnce({ mode: "supervised" });
+
+    await mocks.withRunningGateway(
+      async ({ captureSignal, exited }) => {
+        captureSignal("SIGUSR2")();
+        await expect(exited).resolves.toBe(0);
+
+        const watchdog = mocks.armShutdownHardExitWatchdog.mock.calls.at(-1)?.[0];
+        expect(watchdog?.delayMs).toBe(2_000);
+        expect(watchdog?.describePending?.()).toEqual(expect.stringContaining("test-intent"));
+        expect(watchdog?.describePending?.()).toEqual(expect.stringContaining("pid="));
+        expect(watchdog?.describePending?.()).toEqual(
+          expect.stringContaining("supervisor=systemd"),
+        );
+      },
+      true,
+    );
+  });
 });
 
 /* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */
