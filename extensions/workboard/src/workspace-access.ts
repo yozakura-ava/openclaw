@@ -36,6 +36,7 @@ export const WORKBOARD_CARD_TOOL_NAMES = [
   "workboard_list",
   "workboard_create",
   "workboard_link",
+  "workboard_link_demote",
   "workboard_read",
   "workboard_claim",
   "workboard_heartbeat",
@@ -69,6 +70,7 @@ export const WORKBOARD_CARD_TOOL_NAMES = [
   "workboard_protocol_violation",
   "workboard_unblock",
   "workboard_move",
+  "workboard_claims",
 ] as const;
 
 const WORKBOARD_TOOL_NAMES = [

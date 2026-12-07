@@ -8,6 +8,7 @@ import { resolveIntegerOption } from "openclaw/plugin-sdk/number-runtime";
 import type { AnyAgentTool, OpenClawPluginToolContext } from "openclaw/plugin-sdk/plugin-entry";
 import { Type } from "typebox";
 import { redactClaimToken } from "./card-redaction.js";
+import { normalizeId } from "./store-normalizers.js";
 import { normalizeCappedStringList } from "./store-string-lists.js";
 import type { WorkboardStore } from "./store.js";
 import {
@@ -116,6 +117,12 @@ const toolSchemas = {
     token: Type.Optional(
       Type.String({ description: "Claim token for claimed parent or child cards." }),
     ),
+  }),
+  link_demote: strictObject({
+    childId: cardIdField(),
+    parentId: cardIdField(),
+    mode: Type.Optional(Type.Union([Type.Literal("demote"), Type.Literal("unlink")])),
+    token: Type.Optional(Type.String({ description: "Claim token, only when either card is claimed." })),
   }),
   claim: strictObject({
     id: cardIdField(),
@@ -292,6 +299,27 @@ export function createWorkboardTools(params: {
       },
     },
     {
+      name: "workboard_link_demote",
+      label: "Workboard Link Demote",
+      description: "Demote or unlink a parent/child dependency pair.",
+      parameters: toolSchemas.link_demote,
+      execute: async (_toolCallId, rawParams) => {
+        const record = rawParams as Record<string, unknown>;
+        const childId = normalizeId(readStringParam(record, "childId", { required: true }));
+        const parentId = normalizeId(readStringParam(record, "parentId", { required: true }));
+        const mode = record.mode as "demote" | "unlink" | undefined;
+        const token = record.token as string | undefined;
+        const beforeChild = await store.get(childId);
+        const beforeParent = await store.get(parentId);
+        const { child, parent } = await (
+          store as WorkboardStore & {
+            linkDemote: (childId: string, parentId: string, options: { mode?: "demote" | "unlink"; scope: { ownerId: string; token?: string } }) => Promise<{ child: WorkboardCard; parent: WorkboardCard }>;
+          }
+        ).linkDemote(childId, parentId, { mode, scope: { ownerId, token } });
+        return jsonResult({ child: slimCardEcho(beforeChild ?? child, child), parent: slimCardEcho(beforeParent ?? parent, parent), mode: mode === "unlink" ? "unlink" : "demote" });
+      },
+    },
+    {
       name: "workboard_read",
       label: "Workboard Read",
       description:
@@ -300,7 +328,7 @@ export function createWorkboardTools(params: {
       execute: async (_toolCallId, rawParams) => {
         const record = rawParams as Record<string, unknown>;
         const id = readStringParam(record, "id", { required: true });
-        const { card, workerContext } = await store.readWithWorkerContext(id);
+        const { card, workerContext } = await store.readWithWorkerContext(normalizeId(id));
         return jsonResult({
           card: redactClaimToken(card),
           workerContext,
@@ -316,7 +344,7 @@ export function createWorkboardTools(params: {
       execute: async (_toolCallId, rawParams) => {
         const record = rawParams as Record<string, unknown>;
         const id = readStringParam(record, "id", { required: true });
-        const claimed = await store.claim(id, {
+        const claimed = await store.claim(normalizeId(id), {
           ownerId,
           ttlSeconds: record.ttlSeconds,
         });
@@ -413,7 +441,7 @@ export function createWorkboardTools(params: {
         const id = readStringParam(rawParams as Record<string, unknown>, "id", {
           required: true,
         });
-        const attachment = await store.getAttachment(id);
+        const attachment = await store.getAttachment(normalizeId(id));
         if (!attachment) {
           throw new Error(`attachment not found: ${id}`);
         }
@@ -426,7 +454,9 @@ export function createWorkboardTools(params: {
       description: "Delete one Workboard attachment from plugin SQLite KV and the card index.",
       parameters: toolSchemas.attachment_delete,
       execute: scopedCardMutation((id, record, scope) => {
-        const attachmentId = readStringParam(record, "attachmentId", { required: true });
+        const attachmentId = normalizeId(
+          readStringParam(record, "attachmentId", { required: true }),
+        );
         return store.deleteAttachment(id, attachmentId, scope);
       }),
     },
