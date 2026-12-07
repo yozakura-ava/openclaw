@@ -61,7 +61,11 @@ export function workboardCardConsumesOwnerSlot(card: WorkboardOwnerSlotCard, now
 export function workboardBoardOwnerSlotLimit(
   board: Pick<WorkboardBoardMetadata, "orchestration"> | undefined,
 ): number {
-  return board?.orchestration?.maxActivePerOwner ?? 1;
+  // Fleet default 3 (owner directive 2026-11-25, card 7935f55f): an owner may
+  // hold up to 3 concurrent active claims. Upstream v2026.12.4 made the bound
+  // per-board configurable (orchestration.maxActivePerOwner); boards that set
+  // it explicitly keep their value, everything else gets the fleet default.
+  return board?.orchestration?.maxActivePerOwner ?? 3;
 }
 
 export function workboardCardSlotOwner(card: WorkboardOwnerSlotCard, now?: number): string {
