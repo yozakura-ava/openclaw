@@ -152,7 +152,11 @@ const m = {
     message: "stability bundle recorded",
   })),
   armShutdownHardExitWatchdog: vi.fn(
-    (_params: { delayMs: number; onError: (error: unknown) => void }) => ({
+    (_params: {
+      delayMs: number;
+      describePending?: () => string;
+      onError: (error: unknown) => void;
+    }) => ({
       reportPending: vi.fn(),
       cancel: cancelShutdownHardExitWatchdog,
     }),

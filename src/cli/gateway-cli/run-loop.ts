@@ -120,6 +120,14 @@ export async function runGatewayLoop(params: {
   let forceActiveRestartExit: (() => void) | null = null;
   let installationReplacement: GatewayInstallationReplacement | undefined;
   let pendingRestartCompletion: GatewayBootLifecycleCompletion | undefined;
+  let supervisedRestartHandoff:
+    | {
+        handoffId: string;
+        pid: number;
+        supervisor: string;
+        createdAt: number;
+      }
+    | undefined;
   let bootCompletion: Promise<void> | undefined;
   const completeBoot = (completion: GatewayBootLifecycleCompletion) => {
     pendingRestartCompletion = undefined;
@@ -544,6 +552,14 @@ export async function runGatewayLoop(params: {
           await markRestartHandoffUnavailable();
         }
         return reacquireAndResumeInProcessRestart();
+      }
+      if (handoff && supervisorMode === "systemd") {
+        supervisedRestartHandoff = {
+          handoffId: handoff.intentId,
+          pid: handoff.pid,
+          supervisor: handoff.supervisorMode,
+          createdAt: handoff.createdAt,
+        };
       }
       gatewayLog.info("restart mode: full process restart (supervisor restart)");
       if (supervisorMode === "launchd") {
@@ -1334,6 +1350,26 @@ export async function runGatewayLoop(params: {
     failures.unshift(loopFailure.error);
   }
   const code = hostExitRequested && terminalExitCode === 0 ? hostExitCode : (terminalExitCode ?? 0);
-  return cleanup.finish(code, failures);
+  const exitCode = cleanup.finish(code, failures);
+  if (
+    supervisedRestartHandoff &&
+    params.ownsProcessLifecycle === true &&
+    exitCode === 0 &&
+    failures.length === 0
+  ) {
+    const handoff = supervisedRestartHandoff;
+    process.exitCode = 0;
+    armShutdownHardExitWatchdog({
+      delayMs: HARD_EXIT_WATCHDOG_GRACE_MS,
+      describePending: () =>
+        `restart handoff ${handoff.handoffId}; pid=${handoff.pid}; supervisor=${handoff.supervisor}; shutdownElapsedMs=${Math.max(0, Math.round(Date.now() - handoff.createdAt))}; pending=${restartTrace.formatGatewayPendingCloseSteps()}`,
+      onError: (error) => {
+        gatewayLog.warn(
+          `supervised restart hard-exit watchdog failed; retaining natural exit: ${formatErrorMessage(error)}`,
+        );
+      },
+    });
+  }
+  return exitCode;
 }
 /* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */
