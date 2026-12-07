@@ -532,7 +532,10 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
           supervisedRestartHandoff = {
             handoffId: handoff.intentId,
             pid: handoff.pid,
-            supervisor: handoff.supervisorMode,
+            // The loop's resolved supervisor mode is authoritative: the handoff
+            // record echoes the same value in production, and the watchdog
+            // description must not depend on the persisted copy.
+            supervisor: supervisorMode,
             createdAt: handoff.createdAt,
           };
         }
