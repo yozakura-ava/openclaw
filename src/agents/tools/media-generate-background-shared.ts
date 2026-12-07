@@ -69,6 +69,13 @@ const log = createSubsystemLogger("agents/tools/media-generate-background-shared
 const MEDIA_GENERATION_TASK_KEEPALIVE_INTERVAL_MS = 60_000;
 const MEDIA_GENERATION_COMPLETION_HANDOFF_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000] as const;
 const MEDIA_GENERATION_COMPLETION_HANDOFF_TIMEOUT_MS = 120_000;
+// d12bf24b: hard bounds so no completion wake can retry forever. The queue-owned
+// branch below is exempt from the handoff deadline, so a deterministically
+// rejected handoff (e.g. cron run completion handoffs are reserved for
+// server-owned callers) previously looped every ~2s for hours. Both branches now
+// stop after a bounded attempt count and a bounded observation window.
+export const MEDIA_GENERATION_COMPLETION_HANDOFF_MAX_ATTEMPTS = 12;
+export const MEDIA_GENERATION_COMPLETION_HANDOFF_QUEUED_TIMEOUT_MS = 300_000;
 
 export type MediaGenerateBackgroundScheduler = (work: () => Promise<void>) => void;
 
@@ -120,31 +127,54 @@ type WakeMediaGenerationTaskCompletionParams = Omit<
   "eventSource" | "announceType" | "toolName" | "completionLabel"
 >;
 
-async function wakeMediaGenerationTaskCompletionWithRetry(params: {
+export async function wakeMediaGenerationTaskCompletionWithRetry(params: {
   handle: MediaGenerationTaskHandle;
   wake: () => Promise<MediaGenerationCompletionWakeOutcome>;
   beforeRetry?: () => void;
+  /** Test-only overrides for the hard bounds; production uses the constants above. */
+  boundsOverride?: {
+    handoffTimeoutMs?: number;
+    queuedTimeoutMs?: number;
+    maxAttempts?: number;
+    retryDelaysMs?: readonly number[];
+  };
 }): Promise<MediaGenerationCompletionWakeOutcome> {
-  const deadline = monotonicNow() + MEDIA_GENERATION_COMPLETION_HANDOFF_TIMEOUT_MS;
+  const bounds = params.boundsOverride;
+  const handoffTimeoutMs = bounds?.handoffTimeoutMs ?? MEDIA_GENERATION_COMPLETION_HANDOFF_TIMEOUT_MS;
+  const queuedTimeoutMs =
+    bounds?.queuedTimeoutMs ?? MEDIA_GENERATION_COMPLETION_HANDOFF_QUEUED_TIMEOUT_MS;
+  const maxAttempts = bounds?.maxAttempts ?? MEDIA_GENERATION_COMPLETION_HANDOFF_MAX_ATTEMPTS;
+  const retryDelaysMs = bounds?.retryDelaysMs ?? MEDIA_GENERATION_COMPLETION_HANDOFF_RETRY_DELAYS_MS;
+  const deadline = monotonicNow() + handoffTimeoutMs;
   let outcome = await params.wake();
   let retryIndex = 0;
   let queueOwnsCompletion = false;
+  let queuedObservationStartMs = 0;
   while (outcome.status === "pending" || outcome.status === "queued") {
     if (outcome.status === "queued" && !queueOwnsCompletion) {
       queueOwnsCompletion = true;
+      queuedObservationStartMs = monotonicNow();
       updateMediaGenerationOperation(params.handle.runId, { completionDelivery: "queued" });
     }
     const remainingMs = deadline - monotonicNow();
-    if (!queueOwnsCompletion && remainingMs <= 0) {
-      throw new Error("media completion did not settle before the handoff deadline");
-    }
     // The deadline bounds unconfirmed handoff, not work the queue already owns.
     // Keep observing its receipt so real delivery failures still retain the media.
-    const delayMs = computeBackoffSchedule(
-      MEDIA_GENERATION_COMPLETION_HANDOFF_RETRY_DELAYS_MS,
-      retryIndex + 1,
-    );
-    const retryDelayMs = queueOwnsCompletion ? delayMs : Math.min(delayMs, remainingMs);
+    const queuedRemainingMs = queuedTimeoutMs - (monotonicNow() - queuedObservationStartMs);
+    const boundedRemainingMs = queueOwnsCompletion ? queuedRemainingMs : remainingMs;
+    if (boundedRemainingMs <= 0) {
+      throw new Error(
+        queueOwnsCompletion
+          ? "queued media completion did not settle within the queued-observation window"
+          : "media completion did not settle before the handoff deadline",
+      );
+    }
+    if (retryIndex + 1 >= maxAttempts) {
+      throw new Error(
+        `media completion wake retry cap exhausted after ${retryIndex + 1} attempts; treating rejection as terminal`,
+      );
+    }
+    const delayMs = computeBackoffSchedule(retryDelaysMs, retryIndex + 1);
+    const retryDelayMs = queueOwnsCompletion ? delayMs : Math.min(delayMs, boundedRemainingMs);
     await sleepWithAbort(retryDelayMs, undefined, { ref: false });
     params.beforeRetry?.();
     outcome = await params.wake();
