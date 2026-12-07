@@ -287,6 +287,7 @@ export async function prepareGatewayClose(
       retainedErrors,
       failure,
       exitAfterClose,
+      forceExitAfterClose: opts?.forceExitAfterClose,
     };
   } catch (error) {
     if (!isGatewayCleanupRetainedError(error)) {
@@ -689,7 +690,7 @@ async function closeGatewayResources(
   const forceExitArming = resolveGatewayForceExitArming({
     restart,
     exitAfterClose: preparation.exitAfterClose,
-    forceExitAfterClose: opts?.forceExitAfterClose,
+    forceExitAfterClose: preparation.forceExitAfterClose,
     vitest: process.env.VITEST,
   });
   if (forceExitArming.armed) {

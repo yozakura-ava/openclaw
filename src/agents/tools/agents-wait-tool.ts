@@ -417,10 +417,11 @@ async function waitForCollectorState(params: CollectorWaitParams) {
             throw callbackAbort;
           }
           params.assertCurrent?.();
-          if (callerAssertion === undefined) {
+          const preparedAssertion = callerAssertion;
+          if (preparedAssertion === undefined || typeof preparedAssertion.assertCurrent !== "function") {
             throw new Error("caller assertion was not prepared");
           }
-          callerAssertion.assertCurrent();
+          preparedAssertion.assertCurrent();
           return readWaitState(entries, params.ids, params);
         });
       } catch (error) {
