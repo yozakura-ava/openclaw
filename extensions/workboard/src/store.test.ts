@@ -2872,4 +2872,34 @@ describe("Workboard dependency and scheduled promotion", () => {
     });
   });
 });
+describe("behavior pins for slice A", () => {
+  it("lists active claims through the public store surface", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.listClaims()).resolves.toEqual([
+      expect.objectContaining({ cardId: card.id, ownerId: "worker-a" }),
+    ]);
+    await expect(store.listClaims("other")).resolves.toEqual([]);
+  });
+
+  it("records claim takeover conflicts in the public conflict history", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.claim(card.id, { ownerId: "worker-b" })).rejects.toThrow(/already claimed/);
+    expect(store.claimConflicts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ cardId: card.id, priorOwnerId: "worker-a", attemptedOwnerId: "worker-b" }),
+    ]));
+  });
+
+  it("normalizes transport CR/LF characters in store ids", async () => {
+    const store = createStore();
+    const card = await createCard(store, "normalized");
+    await expect(store.get(card.id.slice(0, 8) + "\r\n" + card.id.slice(8))).resolves.toMatchObject({
+      id: card.id,
+    });
+  });
+});
+
 /* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */
