@@ -67,6 +67,9 @@ function ensureWorkboardSchema(db: DatabaseSync): void {
     });
     db.prepare(
       "INSERT OR IGNORE INTO workboard_schema_migrations (id, applied_at) VALUES (?, ?)",
+    ).run(`schema-${SCHEMA_VERSION - 1}`, Date.now());
+    db.prepare(
+      "INSERT OR IGNORE INTO workboard_schema_migrations (id, applied_at) VALUES (?, ?)",
     ).run(migrationId, Date.now());
   }
   publishSqliteDatabaseAdmission(db, schemaAdmission, true);
