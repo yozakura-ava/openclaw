@@ -770,13 +770,13 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     return await this.enqueueMutation(async () => {
       // Defensive normalization: transport-injected \r must not defeat the
       // link-pair compare or the lookups below.
-      childId = normalizeId(childId);
-      parentId = normalizeId(parentId);
-      if (childId === parentId) {
+      const normalizedChildId = normalizeId(childId);
+      const normalizedParentId = normalizeId(parentId);
+      if (normalizedChildId === normalizedParentId) {
         throw new Error("parent and child cards must differ.");
       }
-      const child = await this.get(childId);
-      const parent = await this.get(parentId);
+      const child = await this.get(normalizedChildId);
+      const parent = await this.get(normalizedParentId);
       if (!child) {
         throw new Error(`card not found: ${childId}`);
       }
@@ -787,10 +787,10 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
       assertCanMutateClaimedCard(parent, options.scope);
       const mode = options.mode === "unlink" ? "unlink" : "demote";
       const childLinkIndex = (child.metadata?.links ?? []).findIndex(
-        (link) => link.type === "parent" && link.targetCardId === parentId,
+        (link) => link.type === "parent" && link.targetCardId === normalizedParentId,
       );
       const parentLinkIndex = (parent.metadata?.links ?? []).findIndex(
-        (link) => link.type === "child" && link.targetCardId === childId,
+        (link) => link.type === "child" && link.targetCardId === normalizedChildId,
       );
       if (childLinkIndex < 0 || parentLinkIndex < 0) {
         throw new Error(`dependency link pair not found: ${childId} -> ${parentId}`);
@@ -814,7 +814,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
       const nextChild = await this.updateCard(child, {
         metadata: { ...child.metadata, links: rewriteLinks(child, childLinkIndex) },
       });
-      return { child: nextChild, parent: await this.requireCard(parentId) };
+      return { child: nextChild, parent: await this.requireCard(normalizedParentId) };
     });
   }
 

@@ -23,6 +23,7 @@ import {
   createWorkboardSqliteTestStore,
   sqliteTestAuxStores,
 } from "./test/sqlite-store.js";
+import { WORKBOARD_SCHEMA_SQL } from "./workboard-schema.js";
 
 const createStore = () => createWorkboardSqliteTestStore({ createStores: createKernelStores });
 function createCard(
@@ -162,8 +163,8 @@ describe("WorkboardStore", () => {
   it("persists optional postedBy attribution across reopen without inventing legacy attribution", async () => {
     const dir = tempDirs.make("openclaw-workboard-posted-by-");
     const dbPath = path.join(dir, "workboard.sqlite");
-    let attributedId = "";
-    let legacyId = "";
+    let attributedId: string;
+    let legacyId: string;
     {
       await using store = openPersistentStore(dbPath);
       const attributed = await createCard(store, "Attributed", { postedBy: "operator:ava" });
@@ -175,9 +176,43 @@ describe("WorkboardStore", () => {
     await expect(reopened.get(attributedId)).resolves.toMatchObject({ postedBy: "operator:ava" });
     await expect(reopened.get(legacyId)).resolves.not.toHaveProperty("postedBy");
     using raw = new DatabaseSync(dbPath, { readOnly: true });
-    expect(raw.prepare("SELECT posted_by FROM workboard_cards WHERE id = ?").get(attributedId)).toEqual(
-      { posted_by: "operator:ava" },
-    );
+    expect(
+      raw.prepare("SELECT posted_by FROM workboard_cards WHERE id = ?").get(attributedId),
+    ).toEqual({ posted_by: "operator:ava" });
+
+    const legacyDir = tempDirs.make("openclaw-workboard-posted-by-legacy-");
+    const legacyDbPath = path.join(legacyDir, "workboard.sqlite");
+    {
+      using legacyRaw = new DatabaseSync(legacyDbPath);
+      legacyRaw.exec(WORKBOARD_SCHEMA_SQL.replace("      posted_by TEXT,\n", ""));
+      legacyRaw
+        .prepare(
+          "INSERT INTO workboard_boards (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        )
+        .run("default", "Default", 1, 1);
+      legacyRaw
+        .prepare(
+          "INSERT INTO workboard_cards (id, board_id, title, status, priority, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run("legacy-card", "default", "Legacy", "todo", "normal", 1, 1, 1);
+    }
+    {
+      await using migrated = openPersistentStore(legacyDbPath);
+      await expect(migrated.get("legacy-card")).resolves.not.toHaveProperty("postedBy");
+    }
+    {
+      using migratedRaw = new DatabaseSync(legacyDbPath, { readOnly: true });
+      expect(
+        migratedRaw
+          .prepare("PRAGMA table_info(workboard_cards)")
+          .all()
+          .filter((row) => row.name === "posted_by"),
+      ).toHaveLength(1);
+    }
+    {
+      await using reopenedLegacy = openPersistentStore(legacyDbPath);
+      await expect(reopenedLegacy.get("legacy-card")).resolves.not.toHaveProperty("postedBy");
+    }
   });
 
   it("emits monotonic committed changes, ignores no-ops, and isolates listener failures", async () => {
@@ -2909,17 +2944,25 @@ describe("behavior pins for slice A", () => {
     const card = await createCard(store, "claimed", { status: "ready" });
     await store.claim(card.id, { ownerId: "worker-a" });
     await expect(store.claim(card.id, { ownerId: "worker-b" })).rejects.toThrow(/already claimed/);
-    expect(store.claimConflicts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ cardId: card.id, priorOwnerId: "worker-a", attemptedOwnerId: "worker-b" }),
-    ]));
+    expect(store.claimConflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          cardId: card.id,
+          priorOwnerId: "worker-a",
+          attemptedOwnerId: "worker-b",
+        }),
+      ]),
+    );
   });
 
   it("normalizes transport CR/LF characters in store ids", async () => {
     const store = createStore();
     const card = await createCard(store, "normalized");
-    await expect(store.get(card.id.slice(0, 8) + "\r\n" + card.id.slice(8))).resolves.toMatchObject({
-      id: card.id,
-    });
+    await expect(store.get(card.id.slice(0, 8) + "\r\n" + card.id.slice(8))).resolves.toMatchObject(
+      {
+        id: card.id,
+      },
+    );
   });
 });
 
