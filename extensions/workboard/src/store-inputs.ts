@@ -20,6 +20,7 @@ type WorkboardCardInput = {
   sessionKey?: unknown;
   runId?: unknown;
   sourceUrl?: unknown;
+  postedBy?: unknown;
   execution?: unknown;
   metadata?: unknown;
   templateId?: unknown;

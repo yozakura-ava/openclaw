@@ -300,6 +300,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     const sessionKey = normalizeOptionalString(input.sessionKey);
     const runId = normalizeRunId(input.runId);
     const sourceUrl = normalizeOptionalString(input.sourceUrl);
+    const postedBy = normalizeOptionalString(input.postedBy);
     const normalizedExecution = normalizeExecution(input.execution);
     const execution =
       normalizedExecution?.status === "running" && (heldBySchedule || heldByDependencies)
@@ -361,6 +362,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
       ...(sessionKey ? { sessionKey } : {}),
       ...(runId ? { runId } : {}),
       ...(sourceUrl ? { sourceUrl } : {}),
+      ...(postedBy ? { postedBy } : {}),
       ...(execution ? { execution } : {}),
       ...(startedAt ? { startedAt } : {}),
       ...(completedAt ? { completedAt } : {}),
@@ -550,6 +552,10 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
         effectivePatch.sourceUrl === undefined
           ? existing.sourceUrl
           : normalizeOptionalString(effectivePatch.sourceUrl),
+      postedBy:
+        effectivePatch.postedBy === undefined
+          ? existing.postedBy
+          : normalizeOptionalString(effectivePatch.postedBy),
       execution,
       metadata:
         effectivePatch.templateId === undefined

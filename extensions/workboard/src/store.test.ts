@@ -159,6 +159,27 @@ function metadataPressure() {
 }
 
 describe("WorkboardStore", () => {
+  it("persists optional postedBy attribution across reopen without inventing legacy attribution", async () => {
+    const dir = tempDirs.make("openclaw-workboard-posted-by-");
+    const dbPath = path.join(dir, "workboard.sqlite");
+    let attributedId = "";
+    let legacyId = "";
+    {
+      await using store = openPersistentStore(dbPath);
+      const attributed = await createCard(store, "Attributed", { postedBy: "operator:ava" });
+      const legacy = await createCard(store, "Legacy");
+      attributedId = attributed.id;
+      legacyId = legacy.id;
+    }
+    await using reopened = openPersistentStore(dbPath);
+    await expect(reopened.get(attributedId)).resolves.toMatchObject({ postedBy: "operator:ava" });
+    await expect(reopened.get(legacyId)).resolves.not.toHaveProperty("postedBy");
+    using raw = new DatabaseSync(dbPath, { readOnly: true });
+    expect(raw.prepare("SELECT posted_by FROM workboard_cards WHERE id = ?").get(attributedId)).toEqual(
+      { posted_by: "operator:ava" },
+    );
+  });
+
   it("emits monotonic committed changes, ignores no-ops, and isolates listener failures", async () => {
     const store = createStore();
     const changes = vi.fn();

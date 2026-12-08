@@ -101,6 +101,7 @@ const toolSchemas = {
     createdByCardId: Type.Optional(
       Type.String({ description: "Parent card that created this card." }),
     ),
+    postedBy: Type.Optional(Type.String({ description: "Optional creator attribution." })),
     idempotencyKey: Type.Optional(
       Type.String({
         description: "Reuse this key when retrying to avoid creating a duplicate card.",

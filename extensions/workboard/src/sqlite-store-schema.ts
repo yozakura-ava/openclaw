@@ -37,16 +37,25 @@ function ensureWorkboardSchema(db: DatabaseSync): void {
     return;
   }
   db.exec(WORKBOARD_SCHEMA_SQL);
-  const columns = new Set(
+  const boardColumns = new Set(
     db
       .prepare("PRAGMA table_info(workboard_boards)")
       .all()
       .flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
   );
   for (const column of ["automation_job_id", "kind", "sessions_spec"]) {
-    if (!columns.has(column)) {
+    if (!boardColumns.has(column)) {
       db.exec(`ALTER TABLE workboard_boards ADD COLUMN ${column} TEXT`);
     }
+  }
+  const cardColumns = new Set(
+    db
+      .prepare("PRAGMA table_info(workboard_cards)")
+      .all()
+      .flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
+  );
+  if (!cardColumns.has("posted_by")) {
+    db.exec("ALTER TABLE workboard_cards ADD COLUMN posted_by TEXT");
   }
   const migrationId = `schema-${SCHEMA_VERSION}`;
   const current = db

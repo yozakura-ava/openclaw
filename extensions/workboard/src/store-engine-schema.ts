@@ -18,5 +18,11 @@ export const workboardEngineSchema: StoreSchema = {
       schema: { postgres: WORKBOARD_POSTGRES_SCHEMA_SQL },
       sql: postgresIndexOrderingMigration(WORKBOARD_POSTGRES_SCHEMA_SQL),
     },
+    {
+      version: 5,
+      fromSchema: { postgres: WORKBOARD_POSTGRES_SCHEMA_SQL.replace('  "posted_by" text COLLATE "C",\n', "") },
+      schema: { postgres: WORKBOARD_POSTGRES_SCHEMA_SQL },
+      sql: 'ALTER TABLE "workboard_cards" ADD COLUMN IF NOT EXISTS "posted_by" text COLLATE "C";',
+    },
   ],
 };
