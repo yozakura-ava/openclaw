@@ -116,15 +116,15 @@ canonical binding receipt is
 `data/releases/artifacts/openclaw-2026.12.4-cd529675-integrity.json`.
 The fold's deployed code tip for this execution is
 `80c59781e91c138d8b92d03a121c0e664f7ec483`, with source candidate
-`cd529675ee934ae71e9c8eb5eb12dcb7a659ad26`. The evidence-bound branch tip is
-`f699d3eb48ab951b0a5f8bdd254e63cfa8bdea81`; the commits after the deployed
-code tip are documentation-only evidence bindings, and the source-code tree
-is unchanged across that range.
+`cd529675ee934ae71e9c8eb5eb12dcb7a659ad26`. The evidence binding was finalized
+by commit `77296b107fa73b0c6247aa96e90b784a598bd137`; any later tip under review
+is documentation-only after that binding, and the source-code tree is unchanged
+across the range.
 
 The exact-code-tip soak receipt is committed at
 `data/releases/soak/rc-fold-v2026.12.4-cd529675-final.json`; it records green
 plugin-load, store-migration, scoped-suite, and changed-surface checks against
 the Ava-owned staging view of the release. Its evidence binding records the
-branch tip above and the unchanged-source relationship. The live gateway is
+deployed code tip and the unchanged-source relationship. The live gateway is
 healthy, but canonical `main` reconciliation remains held until the merge gate
 has a clearance artifact bound to this exact fold tip.

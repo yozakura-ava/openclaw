@@ -5,7 +5,7 @@
   "releaseDir": "/opt/ava-staging/releases/openclaw-2026.12.4-cd529675",
   "sourceCandidate": "cd529675ee934ae71e9c8eb5eb12dcb7a659ad26",
   "deployedCodeTip": "80c59781e91c138d8b92d03a121c0e664f7ec483",
-  "evidenceCommit": "f699d3eb48ab951b0a5f8bdd254e63cfa8bdea81",
+  "evidenceCommit": "77296b107fa73b0c6247aa96e90b784a598bd137",
   "sourceCodeTip": "80c59781e91c138d8b92d03a121c0e664f7ec483",
   "sourceCodeUnchangedFromDeployedCodeTip": true,
   "validatedAt": "2026-12-08T06:43:43Z",

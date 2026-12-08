@@ -4,7 +4,7 @@
  "startedAt": "2026-12-08T06:52:26Z",
  "recordedAt": "2026-12-08T06:57:32Z",
  "candidateSha": "80c59781e91c138d8b92d03a121c0e664f7ec483",
- "evidenceTip": "f699d3eb48ab951b0a5f8bdd254e63cfa8bdea81",
+ "evidenceBindingCommit": "77296b107fa73b0c6247aa96e90b784a598bd137",
  "sourceCodeTip": "80c59781e91c138d8b92d03a121c0e664f7ec483",
  "sourceCodeUnchangedFromCandidate": true,
  "dist": "/home/ava-agent/staging/rc-fold-v2026.12.4-cd529675/runtime/node_modules/openclaw/dist",
