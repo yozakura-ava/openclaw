@@ -1,0 +1,11 @@
+{
+  "artifact": "/home/ava-agent/staging/task6-package/openclaw-2026.12.4-cd529675.tgz",
+  "sha256": "703e71b9408db627b2912039ad833cea7dc7158f4e2d2a0747d1c68404652b28",
+  "bytes": 101574300,
+  "releaseDir": "/opt/ava-staging/releases/openclaw-2026.12.4-cd529675",
+  "sourceCandidate": "cd529675ee934ae71e9c8eb5eb12dcb7a659ad26",
+  "deployedCodeTip": "80c59781e91c138d8b92d03a121c0e664f7ec483",
+  "evidenceCommit": "824158d12d3b3ebce116eeace8b1d7ec1455933d",
+  "validatedAt": "2026-12-08T06:43:43Z",
+  "validatedBy": "ava-agent"
+}

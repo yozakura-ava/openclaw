@@ -2,7 +2,9 @@
 
 - Plan date: 2026-12-07 (evidence gathered 15:05–15:30 UTC)
 - Owner: Craig · Orchestrator: Ava · Parent tracker: card `ef2a2224-8a54-4ca1-b508-ecd2aed37440`
-- Status: PLANNED, not dispatched. No implementation beyond dirty-work cleanup.
+- Status: EXECUTED 2026-12-08; canonical-main reconciliation held pending
+  merge-gate clearance. The live gateway cutover and evidence review are
+  recorded in the Ava deployment record.
 
 ## Baseline (observed 2026-12-07)
 
@@ -109,7 +111,9 @@ Process note: the spike builder committed three artifact-only commits straight t
 
 The approved cutover plan was executed from `/home/ava-agent` as `ava-agent`.
 The validated artifact is `openclaw-2026.12.4-cd529675.tgz` with SHA-256
-`703e71b9408db627b2912039ad833cea7dc7158f4e2d2a0747d1c68404652b28`.
+`703e71b9408db627b2912039ad833cea7dc7158f4e2d2a0747d1c68404652b28`; the
+canonical binding receipt is
+`data/releases/artifacts/openclaw-2026.12.4-cd529675-integrity.json`.
 The fold candidate reviewed for this execution is
 `80c59781e91c138d8b92d03a121c0e664f7ec483`, with source candidate
 `cd529675ee934ae71e9c8eb5eb12dcb7a659ad26`.
