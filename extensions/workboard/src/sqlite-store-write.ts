@@ -139,6 +139,7 @@ export function insertCard(
     session_key: () => bindNull(card.sessionKey),
     run_id: () => bindNull(card.runId),
     source_url: () => bindNull(card.sourceUrl),
+    posted_by: () => bindNull(card.postedBy),
     position: () => card.position,
     created_at: () => card.createdAt,
     updated_at: () => card.updatedAt,

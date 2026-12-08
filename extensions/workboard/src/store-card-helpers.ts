@@ -339,6 +339,37 @@ export function assertCanMutateClaimedCard(
   }
 }
 
+/**
+ * addComment-local carve-out of the claim fence (card fefc020a, verdict
+ * self-posting). A claimed card accepts a comment from a NON-OWNER scope only
+ * when the scope is AUTHENTICATED (non-empty `ownerId`) AND carries the
+ * explicit `authorizeCommentAppend` marker. Anonymous or marker-less scopes
+ * fall through to the shared `assertCanMutateClaimedCard` semantics; comment
+ * mutations are append-only metadata, which is what makes the carve-out safe.
+ * Non-comment mutations never use this function and keep the strict shared
+ * fence. Re-ported onto v2026.12.4 (workboard re-port slice A).
+ */
+export function assertCanAppendComment(
+  card: WorkboardCard,
+  scope: WorkboardMutationScope | undefined,
+) {
+  const claim = card.metadata?.claim;
+  if (!claim) {
+    return;
+  }
+  const ownerId = normalizeOptionalString(scope?.ownerId);
+  const token = normalizeOptionalString(scope?.token);
+  if (
+    ownerId &&
+    ownerId !== claim.ownerId &&
+    !safeEqualSecret(token, claim.token) &&
+    scope?.authorizeCommentAppend === true
+  ) {
+    return;
+  }
+  assertCanMutateClaimedCard(card, scope);
+}
+
 export function retryBudgetExhausted(card: WorkboardCard): boolean {
   const maxRetries = card.metadata?.automation?.maxRetries;
   return Boolean(maxRetries && (card.metadata?.failureCount ?? 0) > maxRetries);
@@ -457,6 +488,20 @@ export function computeCardDiagnostics(card: WorkboardCard, now: number): Workbo
 
 export function cardBoardId(card: WorkboardCard): string {
   return card.metadata?.automation?.boardId ?? "default";
+}
+
+/**
+ * Defensive id normalization for tool/store entry points: transport providers
+ * occasionally inject interior \r or \n characters between hyphen groups of
+ * card ids. Strip them (plus trim) before any id is used for lookup.
+ * No behavior change for clean ids.
+ *
+ * Re-ported onto v2026.12.4 (workboard re-port slice A, card
+ * 47cb5939-c55f-46e5-b05c-167c941a1e3f); lives here because this is the
+ * shared helpers module both the store and tools layers import.
+ */
+export function normalizeId(value: string): string {
+  return value.replace(/[\r\n]/g, "").trim();
 }
 
 function cardResultSummary(card: WorkboardCard): string | undefined {

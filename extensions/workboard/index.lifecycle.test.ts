@@ -24,7 +24,10 @@ it("discovers tool schemas without creating storage and persists executed tools"
       await using discovery = registerGeneration(plugin.register, "tool-discovery");
       const tools = discovery.tools();
       expect(tools.map((tool) => tool.name).toSorted()).toEqual(
-        [...WORKBOARD_CARD_TOOL_NAMES, ...WORKBOARD_SESSIONS_BOARD_TOOL_NAMES].toSorted(),
+        [
+          ...WORKBOARD_CARD_TOOL_NAMES.filter((name) => name !== "workboard_claims"),
+          ...WORKBOARD_SESSIONS_BOARD_TOOL_NAMES,
+        ].toSorted(),
       );
       const create = tools.find((tool) => tool.name === "workboard_create")!;
       expect(existsSync(path.join(stateDir, "plugins/workboard/workboard.sqlite"))).toBe(false);

@@ -24,6 +24,7 @@ import { captureOpenClawAgentDatabaseReadValidation } from "../../state/openclaw
 import type { SessionBranchSummaryReadRequest } from "./session-accessor.sqlite-branches.js";
 import { readSessionActorProjectionReceipt } from "./session-actor-replica.js";
 import { unwrapSessionTranscriptWorkerReply } from "./session-history-worker-errors.js";
+import { retrySessionHistoryAdmission } from "./session-transcript-admission-retry.js";
 import {
   createSessionHistoryWorkerReaders,
   type SessionHistoryWorkerRequestRunner,
@@ -269,122 +270,129 @@ export function retainSessionHistoryWorkerDatabase(
           return cold ? dispatchCold() : start(readRequest.signal);
         };
         try {
-          const reply = await admit((requestSignal, remaining) => {
-            return runWithAgentDatabaseReadAdmissionTurn(
-              [database.path],
-              async () => {
-                // A preceding writer can renew this physical proof while admission waits.
-                const validation = preserveSourceArtifacts
-                  ? undefined
-                  : await captureOpenClawAgentDatabaseReadValidation(
-                      database,
-                      owned.nativeLanes.has(requestLane) ? "retained" : "admission",
-                    );
-                await options.prepareRead?.(validation);
-                return requestLane.pool.run(
-                  () => {
-                    assertCurrent();
-                    assertAgentCreationClaimAliases(readOptions);
-                    creationClaim?.assertCurrent();
-                    const cleanup = getAgentDeletionDatabaseCleanup(readOptions);
-                    if (cleanup) {
-                      cleanup.assertCurrentHost();
-                    } else if (!preserveSourceArtifacts) {
-                      assertAgentAdmitted();
-                    }
-                    const input = prepare();
-                    if (preserveSourceArtifacts && input.kind === "session-exact-entries") {
-                      inspectionIdentity =
-                        options.readIdentity ??
-                        getSqliteDatabaseAdmissionIdentityForPath(database.path);
-                      if (
-                        inspectionIdentity &&
-                        input.expectedIdentity &&
-                        (input.expectedIdentity.key !== inspectionIdentity.key ||
-                          input.expectedIdentity.birthtime !== inspectionIdentity.birthtime)
-                      ) {
-                        throw new Error(
-                          "Session authority inspection source changed before dispatch",
+          const reply = await retrySessionHistoryAdmission(
+            () =>
+              admit((requestSignal, remaining) => {
+                return runWithAgentDatabaseReadAdmissionTurn(
+                  [database.path],
+                  async () => {
+                    // A preceding writer can renew this physical proof while admission waits.
+                    const validation = preserveSourceArtifacts
+                      ? undefined
+                      : await captureOpenClawAgentDatabaseReadValidation(
+                          database,
+                          owned.nativeLanes.has(requestLane) ? "retained" : "admission",
                         );
-                      }
-                      input.preserveSourceArtifacts = true;
-                      input.inspectionSnapshot = getArtifactPreservingSqliteRead(database.path);
-                      input.inspectionSourcePath = options.readSourcePath;
-                      inspectionIdentity ??= input.expectedIdentity;
-                      if (inspectionIdentity) {
-                        input.expectedIdentity = {
-                          ...inspectionIdentity,
-                          canonicalPath: database.path,
-                        };
-                      }
-                    }
-                    const projection = projectionTarget(input);
-                    const projectionReceipt = projection?.sessionId
-                      ? readSessionActorProjectionReceipt({
-                          path: database.path,
-                          sessionKey: projection.sessionKey,
-                          sessionId: projection.sessionId,
-                        })
-                      : undefined;
-                    requestLane.native = true;
-                    owned.nativeLanes.add(requestLane);
-                    return {
-                      ...input,
-                      database,
-                      creationClaim: creationClaim?.witness,
-                      validation: validation?.validation,
-                      readCustody: options.readCustody,
-                      projectionReceipt:
-                        projectionReceipt &&
-                        (input.kind === "history-page"
-                          ? {
-                              ...projectionReceipt,
-                              entrySessionKey: undefined,
-                              facts: undefined,
-                              contextOnly: true,
-                            }
-                          : projectionReceipt),
-                    } satisfies SessionTranscriptWorkerRequest;
-                  },
-                  {
-                    inputBytes:
-                      inputBytes +
-                      (validation?.inputBytes ?? 0) +
-                      (options.readCustody ? JSON.stringify(options.readCustody).length * 2 : 0),
-                    timeoutMs: remaining,
-                    signal: requestSignal,
-                    pointRead,
-                    onRequest: onRequest
-                      ? (value, context) => {
-                          const effect = (async () => {
-                            context.signal.throwIfAborted();
-                            const response = await onRequest(value, context.signal);
-                            context.signal.throwIfAborted();
-                            return response ?? { input: null, timeoutMs };
-                          })();
-                          hostEffects.add(effect);
-                          owned.hostEffects.add(effect);
-                          const releaseEffect = () => {
-                            hostEffects.delete(effect);
-                            owned.hostEffects.delete(effect);
-                          };
-                          void effect.then(releaseEffect, releaseEffect);
-                          return effect;
+                    await options.prepareRead?.(validation);
+                    return requestLane.pool.run(
+                      () => {
+                        assertCurrent();
+                        assertAgentCreationClaimAliases(readOptions);
+                        creationClaim?.assertCurrent();
+                        const cleanup = getAgentDeletionDatabaseCleanup(readOptions);
+                        if (cleanup) {
+                          cleanup.assertCurrentHost();
+                        } else if (!preserveSourceArtifacts) {
+                          assertAgentAdmitted();
                         }
-                      : undefined,
-                    onExecutionSettled: ({ retired }) => {
-                      if (retired) {
-                        retirement = rotateDatabaseWorkers(requestLane);
-                      }
-                    },
+                        const input = prepare();
+                        if (preserveSourceArtifacts && input.kind === "session-exact-entries") {
+                          inspectionIdentity =
+                            options.readIdentity ??
+                            getSqliteDatabaseAdmissionIdentityForPath(database.path);
+                          if (
+                            inspectionIdentity &&
+                            input.expectedIdentity &&
+                            (input.expectedIdentity.key !== inspectionIdentity.key ||
+                              input.expectedIdentity.birthtime !== inspectionIdentity.birthtime)
+                          ) {
+                            throw new Error(
+                              "Session authority inspection source changed before dispatch",
+                            );
+                          }
+                          input.preserveSourceArtifacts = true;
+                          input.inspectionSnapshot = getArtifactPreservingSqliteRead(database.path);
+                          input.inspectionSourcePath = options.readSourcePath;
+                          inspectionIdentity ??= input.expectedIdentity;
+                          if (inspectionIdentity) {
+                            input.expectedIdentity = {
+                              ...inspectionIdentity,
+                              canonicalPath: database.path,
+                            };
+                          }
+                        }
+                        const projection = projectionTarget(input);
+                        const projectionReceipt = projection?.sessionId
+                          ? readSessionActorProjectionReceipt({
+                              path: database.path,
+                              sessionKey: projection.sessionKey,
+                              sessionId: projection.sessionId,
+                            })
+                          : undefined;
+                        requestLane.native = true;
+                        owned.nativeLanes.add(requestLane);
+                        return {
+                          ...input,
+                          database,
+                          creationClaim: creationClaim?.witness,
+                          validation: validation?.validation,
+                          readCustody: options.readCustody,
+                          projectionReceipt:
+                            projectionReceipt &&
+                            (input.kind === "history-page"
+                              ? {
+                                  ...projectionReceipt,
+                                  entrySessionKey: undefined,
+                                  facts: undefined,
+                                  contextOnly: true,
+                                }
+                              : projectionReceipt),
+                        } satisfies SessionTranscriptWorkerRequest;
+                      },
+                      {
+                        inputBytes:
+                          inputBytes +
+                          (validation?.inputBytes ?? 0) +
+                          (options.readCustody
+                            ? JSON.stringify(options.readCustody).length * 2
+                            : 0),
+                        timeoutMs: remaining,
+                        signal: requestSignal,
+                        pointRead,
+                        onRequest: onRequest
+                          ? (value, context) => {
+                              const effect = (async () => {
+                                context.signal.throwIfAborted();
+                                const response = await onRequest(value, context.signal);
+                                context.signal.throwIfAborted();
+                                return response ?? { input: null, timeoutMs };
+                              })();
+                              hostEffects.add(effect);
+                              owned.hostEffects.add(effect);
+                              const releaseEffect = () => {
+                                hostEffects.delete(effect);
+                                owned.hostEffects.delete(effect);
+                              };
+                              void effect.then(releaseEffect, releaseEffect);
+                              return effect;
+                            }
+                          : undefined,
+                        onExecutionSettled: ({ retired }) => {
+                          if (retired) {
+                            retirement = rotateDatabaseWorkers(requestLane);
+                          }
+                        },
+                      },
+                    );
                   },
+                  [],
+                  requestSignal,
+                  readAdmissionOptions,
                 );
-              },
-              [],
-              requestSignal,
-              readAdmissionOptions,
-            );
-          });
+              }),
+            readRequest.timeoutMs,
+            readRequest.signal,
+          );
           await retirement;
           creationClaim?.assertCurrent();
           const received =

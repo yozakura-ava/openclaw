@@ -420,6 +420,7 @@ export function readCard(
     sessionKey: stringValue(row, "session_key"),
     runId: stringValue(row, "run_id"),
     sourceUrl: stringValue(row, "source_url"),
+    postedBy: stringValue(row, "posted_by"),
     execution,
     startedAt: numberValue(row, "started_at"),
     completedAt: numberValue(row, "completed_at"),

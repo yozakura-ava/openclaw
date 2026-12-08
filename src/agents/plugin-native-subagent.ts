@@ -330,7 +330,10 @@ export function createRequestNativeSubagentRuntime(
         );
         assertSpawnCurrent();
         if (existing) {
-          if (existing.swarmLaunchRequestFingerprint !== fingerprint) {
+          if (
+            existing.completionRequesterSessionId !== source.options.sessionId ||
+            existing.swarmLaunchRequestFingerprint !== fingerprint
+          ) {
             throw new Error("Native subagent replay does not match the admitted request.");
           }
           if (existing.swarmLaunchPending && !isSubagentRunQueued(existing)) {
@@ -499,6 +502,7 @@ export function createRequestNativeSubagentRuntime(
             currentSessionKeys: new Set([source.options.sessionKey]),
             currentAgentId: source.options.agentId,
             config: source.options.config,
+            expectedRequester: { sessionId: source.options.sessionId },
             assertCurrent,
           },
           () =>

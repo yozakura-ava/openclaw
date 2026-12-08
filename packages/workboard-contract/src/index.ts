@@ -432,6 +432,8 @@ export type WorkboardCard = {
   sessionKey?: string;
   runId?: string;
   sourceUrl?: string;
+  /** Optional creator attribution; legacy cards intentionally omit it. */
+  postedBy?: string;
   execution?: WorkboardExecution;
   position: number;
   createdAt: number;
