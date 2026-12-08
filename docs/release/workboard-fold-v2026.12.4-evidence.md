@@ -7,6 +7,8 @@ title: "Workboard fold v2026.12.4 evidence"
 This record covers Tasks 1–4 of the approved fold plan. It is source-only
 evidence; no generated `dist` files were changed.
 
+Implementation commit: `5ef55396476`.
+
 ## Workboard behavior pin map
 
 The corrected `extensions/workboard/src/store.test.ts` suite is the executable
