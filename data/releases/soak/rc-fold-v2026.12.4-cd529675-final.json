@@ -1,0 +1,96 @@
+{
+ "rcId": "rc-fold-v2026.12.4-cd529675-final-r3",
+ "status": "green",
+ "startedAt": "2026-12-08T06:52:26Z",
+ "recordedAt": "2026-12-08T06:57:32Z",
+ "candidateSha": "80c59781e91c138d8b92d03a121c0e664f7ec483",
+ "dist": "/home/ava-agent/staging/rc-fold-v2026.12.4-cd529675/runtime/node_modules/openclaw/dist",
+ "staging": true,
+ "host": "n12-ru40",
+ "checks": [
+  "plugin_load",
+  "store_migrations",
+  "scoped_suites",
+  "changed_surface_smoke"
+ ],
+ "results": {
+  "plugin_load": {
+   "ok": true,
+   "detail": {
+    "extensionsChecked": 80,
+    "loadErrors": [],
+    "cli": {
+     "entry": "entry.js",
+     "exit": 0,
+     "out": "OpenClaw 2026.12.4"
+    },
+    "stagingLayout": {
+     "ok": true,
+     "detail": "/home/ava-agent/staging/rc-fold-v2026.12.4-cd529675/runtime"
+    }
+   }
+  },
+  "store_migrations": {
+   "ok": true,
+   "detail": {
+    "migrationSql": "ALTER TABLE workboard_cards ADD COLUMN posted_by TEXT",
+    "source": "extensions/workboard/src/sqlite-store-schema.ts",
+    "result": {
+     "before": [
+      "id",
+      "board_id",
+      "title",
+      "status",
+      "priority",
+      "position",
+      "created_at",
+      "updated_at"
+     ],
+     "after": [
+      "id",
+      "board_id",
+      "title",
+      "status",
+      "priority",
+      "position",
+      "created_at",
+      "updated_at",
+      "posted_by"
+     ],
+     "kept": [
+      {
+       "id": "seed",
+       "posted_by": null
+      },
+      {
+       "id": "seed2",
+       "posted_by": "verifier"
+      }
+     ],
+     "integrity": "ok"
+    }
+   }
+  },
+  "scoped_suites": {
+   "ok": true,
+   "detail": {
+    "scope": [
+     "extensions/workboard",
+     "packages/workboard-contract"
+    ],
+    "exit": 0,
+    "failingTests": [],
+    "tail": "tps://v2.solidjs.com/reference/solid-js/diagnostics/uncommitted-input-overwritten\n[UNCOMMITTED_INPUT_OVERWRITTEN] agent repair guide: node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md#uncommitted_input_overwritten \u2014 https://github.com/solidjs/solid/blob/next/packages/solid/skills/reactivity-diagnostics/SKILL.md#uncommitted_input_overwritten\n\nstderr | extensions/workboard/browser/pages/workboard/view-editors.test.ts > WorkboardView > restores native status selection after rejection so the same option can retry\n[UNCOMMITTED_INPUT_OVERWRITTEN] <input type=\"radio\" name=\"workboard-detail-status-card-1\">.checked was changed by the user, but the change was never committed to the signal bound to `checked`, and Solid is writing the bound value back over it: the user's input is lost. A compiled `checked` binding re-applies the bound value whenever its effect runs \u2014 here with the value unchanged, because another binding in the same template changed, a spread re-ran, or the source fired with an equal value \u2014 and the signal is the source of truth. Write the signal on every edit (`onChange={e => setValue(e.currentTarget.checked)}`, a draft signal you commit later), use `defaultChecked` for an uncontrolled element, or write a rejected edit back explicitly (`e.currentTarget.checked = next`).\n\nNot implemented: navigation to another Document\nNot implemented: navigation to another Document\nNot implemented: navigation to another Document\nNot implemented: navigation to another Document"
+   }
+  },
+  "changed_surface_smoke": {
+   "ok": true,
+   "detail": {
+    "exit": 0,
+    "workboardListed": true,
+    "out": "penclaw/zai-   \u2502 zai               \u2502 openclaw \u2502 enabled  \u2502 ~/.openclaw/npm/projec.. \u2502 2026.12.4 \u2502 trusted-official \u2502\n\u2502 provider         \u2502                   \u2502          \u2502          \u2502 .provider/dist/index.js  \u2502           \u2502                  \u2502\n\u2502                  \u2502                   \u2502          \u2502          \u2502 OpenClaw Z.AI provider   \u2502           \u2502                  \u2502\n\u2502                  \u2502                   \u2502          \u2502          \u2502 plugin                   \u2502           \u2502                  \u2502\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518"
+   }
+  }
+ },
+ "runner": "scripts/release/staging_soak.py"
+}
