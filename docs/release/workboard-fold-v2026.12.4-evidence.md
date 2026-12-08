@@ -4,8 +4,9 @@ title: "Workboard fold v2026.12.4 evidence"
 
 # Workboard fold v2026.12.4 evidence
 
-This record covers Tasks 1–4 of the approved fold plan. It is source-only
-evidence; no generated `dist` files were changed.
+This record covers Tasks 1–5 of the approved fold plan. It is source-only
+evidence plus the staged-build receipts; generated `dist` files are build
+outputs and are not committed.
 
 Implementation commit: `5ef55396476`.
 
@@ -62,7 +63,29 @@ idempotent reopen. The migration is nullable, so old rows remain unattributed.
   `/home/ava-agent/.openclaw/canonical-worktrees/runloop-watchdog`.
 - `rin-rebase-spike-2026124` remains retained because its tip is not an
   ancestor of the fold (`merge-base --is-ancestor` returned false).
-- `lancedb` removal remains deferred as required by the approved plan.
+- The staging-window `lancedb` package exclusion was removed from `package.json`
+  and the final package build passed.
+
+## Task 5 staging evidence
+
+- Fold fix commit: `cd529675ee934ae71e9c8eb5eb12dcb7a659ad26`.
+- Living-kernel host re-pin and rebuild: workspace commit `ec08a44d`; the
+  plugin remained enabled, typecheck passed, and 894 tests passed.
+- Final fold package build: `pnpm build:package` passed under a 6 GB memory cap
+  and 100% CPU quota.
+- Final staged CLI: `OpenClaw 2026.12.4`; plugin registry: 184 entries.
+- Final soak receipt:
+  `data/releases/soak/rc-fold-v2026.12.4-cd529675-final.json`; status green
+  with `plugin_load`, `store_migrations`, `scoped_suites`, and
+  `changed_surface_smoke`, no failures.
+- Supervised staged restart: isolated gateway on loopback port 18791 remained
+  active with a new PID after systemd restart; post-restart probe reported the
+  gateway reachable. The live gateway was not restarted.
+- Rollback drill: restore-from-tarball passed; restored CLI reported 12.4 and
+  the restored registry contained 184 plugins. Receipt is in
+  `data/releases/rollback-drills.jsonl`.
+- The session-retry overlay is marked retired for this fold in the overlay
+  manifest; legacy patch files remain provenance-only.
 
 ## Validation commands
 
