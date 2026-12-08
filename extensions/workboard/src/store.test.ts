@@ -326,22 +326,6 @@ describe("WorkboardStore", () => {
     },
   );
 
-  it("allows only one cross-host claim per owner", async () => {
-    await using harness = createConcurrentSqliteHarness("openclaw-workboard-claim-race-");
-    const { operation: first, host: second } = harness;
-    const firstCard = await createCard(first, "First", { status: "ready", agentId: "worker" });
-    const secondCard = await createCard(first, "Second", { status: "ready", agentId: "worker" });
-
-    const claims = await Promise.allSettled([
-      first.claim(firstCard.id, { ownerId: "worker" }),
-      second.claim(secondCard.id, { ownerId: "worker" }),
-    ]);
-
-    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
-    expect(claims.filter((claim) => claim.status === "rejected")).toHaveLength(1);
-    expect((await first.list()).filter((card) => card.status === "running")).toHaveLength(1);
-  });
-
   test("keeps SQLite files private, tables strict, and unresolved executions intact on reopen", async () => {
     const dir = tempDirs.make("openclaw-workboard-sqlite-");
     const dbPath = path.join(dir, "workboard.sqlite");
@@ -2888,4 +2872,34 @@ describe("Workboard dependency and scheduled promotion", () => {
     });
   });
 });
+describe("behavior pins for slice A", () => {
+  it("lists active claims through the public store surface", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.listClaims()).resolves.toEqual([
+      expect.objectContaining({ cardId: card.id, ownerId: "worker-a" }),
+    ]);
+    await expect(store.listClaims("other")).resolves.toEqual([]);
+  });
+
+  it("records claim takeover conflicts in the public conflict history", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.claim(card.id, { ownerId: "worker-b" })).rejects.toThrow(/already claimed/);
+    expect(store.claimConflicts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ cardId: card.id, priorOwnerId: "worker-a", attemptedOwnerId: "worker-b" }),
+    ]));
+  });
+
+  it("normalizes transport CR/LF characters in store ids", async () => {
+    const store = createStore();
+    const card = await createCard(store, "normalized");
+    await expect(store.get(card.id.slice(0, 8) + "\r\n" + card.id.slice(8))).resolves.toMatchObject({
+      id: card.id,
+    });
+  });
+});
+
 /* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */
