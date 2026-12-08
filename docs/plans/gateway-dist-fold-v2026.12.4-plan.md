@@ -124,7 +124,8 @@ across the range.
 The exact-code-tip soak receipt is committed at
 `data/releases/soak/rc-fold-v2026.12.4-cd529675-final.json`; it records green
 plugin-load, store-migration, scoped-suite, and changed-surface checks against
-the Ava-owned staging view of the release. Its evidence binding records the
-deployed code tip and the unchanged-source relationship. The live gateway is
-healthy, but canonical `main` reconciliation remains held until the merge gate
-has a clearance artifact bound to this exact fold tip.
+ the Ava-owned staging view of the release. Its evidence binding records the
+ deployed code tip and the unchanged-source relationship. The live gateway is
+ healthy. Rin clearance was verified for the exact reviewed tip, and the
+ approved D2 fold replacement moved canonical `main` to that tip; the prior
+ main remains preserved as `backup/main-pre-fold-v2026124`.
