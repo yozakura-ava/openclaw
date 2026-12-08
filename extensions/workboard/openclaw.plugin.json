@@ -85,6 +85,7 @@
       "workboard_list",
       "workboard_create",
       "workboard_link",
+      "workboard_link_demote",
       "workboard_read",
       "workboard_claim",
       "workboard_heartbeat",
