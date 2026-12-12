@@ -61,11 +61,12 @@ export function workboardCardConsumesOwnerSlot(card: WorkboardOwnerSlotCard, now
 export function workboardBoardOwnerSlotLimit(
   board: Pick<WorkboardBoardMetadata, "orchestration"> | undefined,
 ): number {
-  // Fleet default 3 (owner directive 2026-11-25, card 7935f55f): an owner may
-  // hold up to 3 concurrent active claims. Upstream v2026.12.4 made the bound
-  // per-board configurable (orchestration.maxActivePerOwner); boards that set
-  // it explicitly keep their value, everything else gets the fleet default.
-  return board?.orchestration?.maxActivePerOwner ?? 3;
+  // Per-board configurable bound (orchestration.maxActivePerOwner), 1 to 20.
+  // The fold's store-level fleet default of 3 (owner directive 2026-11-25,
+  // card 7935f55f) is removed: boards that set the value explicitly keep it;
+  // everything else falls back to the documented default of 1
+  // (docs/plugins/workboard.md). Boards must opt in to a higher cap.
+  return board?.orchestration?.maxActivePerOwner ?? 1;
 }
 
 export function workboardCardSlotOwner(card: WorkboardOwnerSlotCard, now?: number): string {
