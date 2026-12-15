@@ -923,6 +923,82 @@ async function expectRunFinished(
   });
 }
 
+describe("retained fork tool boundaries", () => {
+  it("accepts verified consumer evidence through the completion schema", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const tools = toolSet(store, "builder");
+    const card = await store.create({
+      title: "Build evidence",
+      labels: ["[BUILD]"],
+      metadata: {
+        artifacts: Array.from({ length: 40 }, (_, index) => ({
+          id: `old-${index}`,
+          label: `old-${index}`,
+          createdAt: index,
+          url: `https://example.test/artifacts/${index}`,
+        })),
+      },
+    });
+    await store.claim(card.id, { ownerId: "builder" });
+    const complete = expectDefined(tools.get("workboard_complete"), "complete tool");
+    const input = {
+      id: card.id,
+      consumer_surface_evidence: {
+        kind: "research",
+        filePath: fileURLToPath(import.meta.url),
+      },
+    };
+    expect(Value.Check(complete.parameters, input)).toBe(true);
+    expect(
+      Value.Check(complete.parameters, {
+        ...input,
+        consumer_surface_evidence: { kind: "unsupported" },
+      }),
+    ).toBe(false);
+    await expect(complete.execute("complete-with-evidence", input)).resolves.toMatchObject({
+      details: { card: { status: "done" } },
+    });
+    const completed = await store.get(card.id);
+    expect(completed?.metadata?.artifacts).toHaveLength(40);
+    expect(completed?.metadata?.artifacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: input.consumer_surface_evidence.filePath }),
+      ]),
+    );
+  });
+
+  it("lets authenticated reviewers append without granting other claim mutations", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const card = await store.create({ title: "Reviewer comment" });
+    const claim = await store.claim(card.id, { ownerId: "builder" });
+    const reviewer = toolSet(store, "reviewer");
+    await expect(
+      executeTool(reviewer, "comment", {
+        id: card.id,
+        body: "Independent verdict",
+      }),
+    ).resolves.toMatchObject({ details: { card: { id: card.id } } });
+    await expect(
+      executeTool(reviewer, "move", {
+        id: card.id,
+        status: "done",
+      }),
+    ).rejects.toThrow("claimed by builder");
+    const anonymous = toolsByName(createWorkboardTools({ store }));
+    await expect(
+      executeTool(anonymous, "comment", {
+        id: card.id,
+        body: "Anonymous append",
+      }),
+    ).rejects.toThrow("claimed by builder");
+    const after = expectDefined(await store.get(card.id), "claimed card");
+    expect(after.metadata?.claim).toEqual(claim.card.metadata?.claim);
+    expect(after.metadata?.comments).toEqual([
+      expect.objectContaining({ body: "Independent verdict" }),
+    ]);
+  });
+});
+
 describe("workboard terminal status writes", () => {
   it.each([
     ["move", "done"],

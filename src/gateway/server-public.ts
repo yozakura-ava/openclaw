@@ -17,6 +17,11 @@ export type GatewayCloseOptions = {
   drainTimeoutMs?: number | null;
   /** Process-owning host only: the process exits after close, releasing native watchers. */
   exitAfterClose?: boolean;
+  /**
+   * Opt-out for embedded/test hosts: forces the post-shutdown process.exit watchdog to
+   * stay disarmed even with exitAfterClose. Defaults to armed (matching exitAfterClose).
+   */
+  forceExitAfterClose?: boolean;
 };
 
 type GatewayShutdownBudget = {

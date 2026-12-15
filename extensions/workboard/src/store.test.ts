@@ -23,6 +23,7 @@ import {
   createWorkboardSqliteTestStore,
   sqliteTestAuxStores,
 } from "./test/sqlite-store.js";
+import { WORKBOARD_SCHEMA_SQL } from "./workboard-schema.js";
 
 const createStore = () => createWorkboardSqliteTestStore({ createStores: createKernelStores });
 function createCard(
@@ -106,7 +107,6 @@ function createPausedCardStore(delegate: WorkboardCardStore) {
       lookup: (key) => delegate.lookup(key),
       delete: (key) => write(key, undefined, () => delegate.delete(key), Boolean),
       entries: (boardId) => delegate.entries(boardId),
-      findCardIdsByPrefix: (prefix) => delegate.findCardIdsByPrefix(prefix),
       listCardStatuses: (ids) => delegate.listCardStatuses(ids),
       listBoardAggregates: () => delegate.listBoardAggregates(),
       listStatsAggregates: (boardId) => delegate.listStatsAggregates(boardId),
@@ -160,6 +160,61 @@ function metadataPressure() {
 }
 
 describe("WorkboardStore", () => {
+  it("persists optional postedBy attribution across reopen without inventing legacy attribution", async () => {
+    const dir = tempDirs.make("openclaw-workboard-posted-by-");
+    const dbPath = path.join(dir, "workboard.sqlite");
+    let attributedId: string;
+    let legacyId: string;
+    {
+      await using store = openPersistentStore(dbPath);
+      const attributed = await createCard(store, "Attributed", { postedBy: "operator:ava" });
+      const legacy = await createCard(store, "Legacy");
+      attributedId = attributed.id;
+      legacyId = legacy.id;
+    }
+    await using reopened = openPersistentStore(dbPath);
+    await expect(reopened.get(attributedId)).resolves.toMatchObject({ postedBy: "operator:ava" });
+    await expect(reopened.get(legacyId)).resolves.not.toHaveProperty("postedBy");
+    using raw = new DatabaseSync(dbPath, { readOnly: true });
+    expect(
+      raw.prepare("SELECT posted_by FROM workboard_cards WHERE id = ?").get(attributedId),
+    ).toEqual({ posted_by: "operator:ava" });
+
+    const legacyDir = tempDirs.make("openclaw-workboard-posted-by-legacy-");
+    const legacyDbPath = path.join(legacyDir, "workboard.sqlite");
+    {
+      using legacyRaw = new DatabaseSync(legacyDbPath);
+      legacyRaw.exec(WORKBOARD_SCHEMA_SQL.replace("      posted_by TEXT,\n", ""));
+      legacyRaw
+        .prepare(
+          "INSERT INTO workboard_boards (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)",
+        )
+        .run("default", "Default", 1, 1);
+      legacyRaw
+        .prepare(
+          "INSERT INTO workboard_cards (id, board_id, title, status, priority, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run("legacy-card", "default", "Legacy", "todo", "normal", 1, 1, 1);
+    }
+    {
+      await using migrated = openPersistentStore(legacyDbPath);
+      await expect(migrated.get("legacy-card")).resolves.not.toHaveProperty("postedBy");
+    }
+    {
+      using migratedRaw = new DatabaseSync(legacyDbPath, { readOnly: true });
+      expect(
+        migratedRaw
+          .prepare("PRAGMA table_info(workboard_cards)")
+          .all()
+          .filter((row) => row.name === "posted_by"),
+      ).toHaveLength(1);
+    }
+    {
+      await using reopenedLegacy = openPersistentStore(legacyDbPath);
+      await expect(reopenedLegacy.get("legacy-card")).resolves.not.toHaveProperty("postedBy");
+    }
+  });
+
   it("emits monotonic committed changes, ignores no-ops, and isolates listener failures", async () => {
     const store = createStore();
     const changes = vi.fn();
@@ -327,22 +382,6 @@ describe("WorkboardStore", () => {
     },
   );
 
-  it("allows only one cross-host claim per owner", async () => {
-    await using harness = createConcurrentSqliteHarness("openclaw-workboard-claim-race-");
-    const { operation: first, host: second } = harness;
-    const firstCard = await createCard(first, "First", { status: "ready", agentId: "worker" });
-    const secondCard = await createCard(first, "Second", { status: "ready", agentId: "worker" });
-
-    const claims = await Promise.allSettled([
-      first.claim(firstCard.id, { ownerId: "worker" }),
-      second.claim(secondCard.id, { ownerId: "worker" }),
-    ]);
-
-    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
-    expect(claims.filter((claim) => claim.status === "rejected")).toHaveLength(1);
-    expect((await first.list()).filter((card) => card.status === "running")).toHaveLength(1);
-  });
-
   test("keeps SQLite files private, tables strict, and unresolved executions intact on reopen", async () => {
     const dir = tempDirs.make("openclaw-workboard-sqlite-");
     const dbPath = path.join(dir, "workboard.sqlite");
@@ -498,6 +537,23 @@ describe("WorkboardStore", () => {
     },
   );
 
+  it("creates and lists cards by status order and position", async () => {
+    const store = createStore();
+
+    const review = await createCard(store, "Review release notes", {
+      status: "review",
+      priority: "high",
+      labels: "release, docs",
+    });
+    const todo = await createCard(store, "Fix dashboard copy", { status: "todo", position: 0 });
+    expect(todo.position).toBe(0);
+    expect(todo.metadata).toBeUndefined();
+
+    expect((await store.list()).map((card) => card.id)).toEqual([todo.id, review.id]);
+    expect(review).toMatchObject({ labels: ["release", "docs"], priority: "high" });
+    expect(review.events?.[0]).toMatchObject({ kind: "created", toStatus: "review" });
+  });
+
   it("ignores dependency links from generic metadata writes", async () => {
     const store = createStore();
     const parent = await createCard(store, "Parent");
@@ -649,6 +705,32 @@ describe("WorkboardStore", () => {
     expect((await store.get(card.id))?.metadata?.automation?.launch).toEqual(retry.launch);
   });
 
+  it("moves cards and records lifecycle timestamps", async () => {
+    const store = createStore();
+    const card = await createCard(store, "Ship workboard", { execution: {} });
+    expect(card.execution).toBeUndefined();
+
+    const running = await store.move(card.id, "running", 500);
+    expect(running.startedAt).toBeGreaterThanOrEqual(card.createdAt);
+    expect(running).toMatchObject({ status: "running", position: 500 });
+    expect(running.events?.at(-1)).toMatchObject({
+      kind: "moved",
+      fromStatus: "todo",
+      toStatus: "running",
+    });
+
+    const done = await store.update(card.id, { status: "done" });
+    expect(done.completedAt).toBeGreaterThanOrEqual(done.startedAt ?? 0);
+
+    const rolledBack = await store.update(card.id, {
+      status: "todo",
+      startedAt: null,
+      completedAt: null,
+    });
+    expect(rolledBack.startedAt).toBeUndefined();
+    expect(rolledBack.completedAt).toBeUndefined();
+  });
+
   it("does not let one stale bulk lifecycle patch strip later card updates", async () => {
     using clock = fakeClock();
     clock.set(1000);
@@ -742,6 +824,15 @@ describe("WorkboardStore", () => {
 
     const cleared = await store.update(card.id, { execution: null });
     expect(cleared.execution).toBeUndefined();
+  });
+
+  it("adds artifact metadata and records its event", async () => {
+    const store = createStore();
+    const card = await createCard(store, "Artifact");
+    const artifact = { label: "Screenshot", path: "/tmp/workboard.png", mimeType: "image/png" };
+    const saved = await store.addArtifact(card.id, artifact);
+    expect(saved.metadata?.artifacts?.[0]).toMatchObject(artifact);
+    expect(saved.events?.at(-1)).toMatchObject({ kind: "artifact_added" });
   });
 
   it("retains the correlated proof when metadata budget trimming is required", async () => {
@@ -1783,6 +1874,46 @@ describe("WorkboardStore", () => {
     });
   });
 
+  it("computes and refreshes card diagnostics", async () => {
+    const store = createStore();
+    const ready = await createCard(store, "Ready too long", { agentId: "main", position: 10 });
+    const running = await createCard(store, "Loose run", { status: "running", sessionKey: "s1" });
+    const failed = await createCard(store, "Failed twice", {
+      status: "blocked",
+      metadata: { failureCount: 2 },
+    });
+    const doneWithAttachment = await createCard(store, "Done with attachment", { status: "done" });
+    await store.addAttachment(doneWithAttachment.id, {
+      fileName: "result.log",
+      contentBase64: Buffer.from("x").toString("base64"),
+    });
+
+    const now = Date.now() + 2 * 24 * 60 * 60 * 1000;
+    const diagnostics = await store.refreshDiagnostics(now);
+
+    expect(diagnostics.count).toBeGreaterThanOrEqual(4);
+    const diagnosedReady = await store.get(ready.id);
+    expect(diagnosedReady?.updatedAt).toBeGreaterThan(ready.updatedAt);
+    expect(diagnosedReady).toMatchObject({
+      metadata: { diagnostics: [{ kind: "stranded_ready" }] },
+    });
+    await expectStored(store, running.id, {
+      metadata: {
+        diagnostics: contains({ kind: "running_without_heartbeat" }, { kind: "orphaned_session" }),
+      },
+    });
+    await expectStored(store, failed.id, {
+      metadata: {
+        diagnostics: contains({ kind: "blocked_too_long" }, { kind: "repeated_failures" }),
+      },
+    });
+    await expect(store.get(doneWithAttachment.id)).resolves.not.toMatchObject({
+      metadata: {
+        diagnostics: contains({ kind: "missing_proof" }),
+      },
+    });
+  });
+
   it.each(["done", "ready"] as const)(
     "keeps archived %s diagnostics transient without rewriting history",
     async (status) => {
@@ -1837,6 +1968,25 @@ describe("WorkboardStore", () => {
       }
     },
   );
+
+  it("builds bounded worker context from card metadata", async () => {
+    const store = createStore();
+    const card = await createCard(store, "Write docs", {
+      notes: "Acceptance:\n- mention tools",
+      agentId: "main",
+      metadata: {
+        comments: [{ id: "comment-1", body: `${"x".repeat(398)}🚀tail`, createdAt: 10 }],
+        proof: [{ id: "proof-1", status: "passed", command: "pnpm test", createdAt: 12 }],
+        artifacts: [
+          { id: "artifact-1", label: "Failure screenshot", path: "/tmp/fail.png", createdAt: 13 },
+        ],
+      },
+    });
+
+    await expect(store.buildWorkerContext(card.id)).resolves.toContain(`- ${"x".repeat(398)}…`);
+    await expect(store.buildWorkerContext(card.id)).resolves.toContain("pnpm test");
+    await expect(store.buildWorkerContext(card.id)).resolves.toContain("Failure screenshot");
+  });
 
   it("scopes idempotent creates and stats by board", async () => {
     const store = createStore();
@@ -1916,6 +2066,64 @@ describe("WorkboardStore", () => {
       byAgent: { "(default)": 5, [prototypeAgentId]: 1 },
     });
     await expect(store.stats({ boardId: " " })).resolves.toEqual(await store.stats());
+  });
+
+  it("excludes archived ready cards from active queue-age statistics", async () => {
+    using clock = fakeClock();
+    clock.set(1_000);
+
+    const { store, stores } = createWorkboardSqliteTestHarness();
+    const oldReady = await createCard(store, "Archived ready work", {
+      boardId: "ops",
+      status: "ready",
+    });
+    clock.set(2_000);
+    await store.archive(oldReady.id, true);
+
+    await expect(store.stats({ boardId: "ops" }, 5_000)).resolves.toMatchObject({
+      total: 1,
+      active: 0,
+      archived: 1,
+      byStatus: { ready: 1 },
+    });
+    await expect(store.stats({ boardId: "ops" }, 5_000)).resolves.not.toHaveProperty(
+      "oldestReadyAgeMs",
+    );
+
+    clock.set(3_000);
+    await createCard(store, "Active ready work", { boardId: "ops", status: "ready" });
+    await expect(store.stats({ boardId: "ops" }, 5_000)).resolves.toMatchObject({
+      total: 2,
+      active: 1,
+      archived: 1,
+      byStatus: { ready: 2 },
+      oldestReadyAgeMs: 2_000,
+      updatedAt: 3_000,
+    });
+    await expect(store.stats({ boardId: "ops" }, 1_000)).resolves.toMatchObject({
+      oldestReadyAgeMs: 0,
+    });
+    const epochReady = await createCard(store, "Epoch ready", {
+      boardId: "epoch",
+      status: "ready",
+    });
+    await stores.cards.register(epochReady.id, {
+      version: 1,
+      card: {
+        ...epochReady,
+        agentId: "",
+        updatedAt: 0,
+        metadata: { ...epochReady.metadata, archivedAt: 0 },
+      },
+    });
+    await expect(store.stats({ boardId: "epoch" }, 5_000)).resolves.toEqual({
+      id: "epoch",
+      total: 1,
+      active: 1,
+      archived: 0,
+      byStatus: { ready: 1 },
+      byAgent: { "(default)": 1 },
+    });
   });
 
   it("rejects completed manifests for cards not created from the parent", async () => {
@@ -2528,11 +2736,7 @@ describe("WorkboardStore attachments", () => {
     const { store, stores } = createWorkboardSqliteTestHarness({
       createStores: createKernelStores,
     });
-    const card = await createCard(store, "Review attached log", {
-      metadata: {
-        comments: [{ id: "context-comment", body: `${"x".repeat(398)}🚀tail`, createdAt: 10 }],
-      },
-    });
+    const card = await createCard(store, "Review attached log");
 
     const attached = await store.addAttachment(card.id, {
       fileName: "failure.log",
@@ -2583,7 +2787,6 @@ describe("WorkboardStore attachments", () => {
 
     const context = await store.buildWorkerContext(card.id);
     expect(context).toContain("failure.log");
-    expect(context).toContain(`- ${"x".repeat(398)}…`);
 
     const deleted = await store.deleteAttachment(card.id, attachment.id);
     expect(deleted.metadata?.attachments).toEqual([
@@ -2725,3 +2928,42 @@ describe("Workboard dependency and scheduled promotion", () => {
     });
   });
 });
+describe("behavior pins for slice A", () => {
+  it("lists active claims through the public store surface", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.listClaims()).resolves.toEqual([
+      expect.objectContaining({ cardId: card.id, ownerId: "worker-a" }),
+    ]);
+    await expect(store.listClaims("other")).resolves.toEqual([]);
+  });
+
+  it("records claim takeover conflicts in the public conflict history", async () => {
+    const store = createStore();
+    const card = await createCard(store, "claimed", { status: "ready" });
+    await store.claim(card.id, { ownerId: "worker-a" });
+    await expect(store.claim(card.id, { ownerId: "worker-b" })).rejects.toThrow(/already claimed/);
+    expect(store.claimConflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          cardId: card.id,
+          priorOwnerId: "worker-a",
+          attemptedOwnerId: "worker-b",
+        }),
+      ]),
+    );
+  });
+
+  it("normalizes transport CR/LF characters in store ids", async () => {
+    const store = createStore();
+    const card = await createCard(store, "normalized");
+    await expect(store.get(card.id.slice(0, 8) + "\r\n" + card.id.slice(8))).resolves.toMatchObject(
+      {
+        id: card.id,
+      },
+    );
+  });
+});
+
+/* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */

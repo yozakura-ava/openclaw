@@ -357,6 +357,51 @@ describe("agents_wait", () => {
     },
   );
 
+  it("strips transport CR corruption from run ids, not just trims (card 4694aeb1)", async () => {
+    addRun("cr-id-run", { status: "done" });
+    const result = await executeWait(["cr\r-id-run"], 0);
+    expect(result.details).toMatchObject({ completed: [{ runId: "cr-id-run" }] });
+    expect(registryEvents.read).toHaveBeenCalledWith(["cr-id-run"]);
+  });
+
+  it("confines collection to the requester chat, refusing other parents (audit 305e9fd3 row D1b)", async () => {
+    addRun("incarnation-run", { status: "done" }, {
+      completionRequesterSessionId: "session-current",
+      completionRequesterLifecycleRevision: "rev-2",
+    });
+    // Upstream 12.4 chat-ownership: a lifecycle revision bump (same session id)
+    // does not un-own a run — only a different requester session is refused.
+    addRun("reset-run", { status: "done" }, {
+      completionRequesterSessionId: "session-current",
+      completionRequesterLifecycleRevision: "rev-1",
+    });
+    const scope = {
+      currentSessionKeys: new Set([MAIN]),
+      currentAgentId: "main",
+    } as const;
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "incarnation-run",
+        expectedRequester: { sessionId: "session-stale", lifecycleRevision: "rev-1" },
+      }),
+    ).rejects.toThrow("agents.run not_owner: incarnation-run");
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "incarnation-run",
+        expectedRequester: { sessionId: "session-current", lifecycleRevision: "rev-2" },
+      }),
+    ).resolves.toMatchObject({ runId: "incarnation-run", status: "done" });
+    await expect(
+      waitForCollectorCompletion({
+        ...scope,
+        runId: "reset-run",
+        expectedRequester: { sessionId: "session-current", lifecycleRevision: "rev-2" },
+      }),
+    ).resolves.toMatchObject({ runId: "reset-run", status: "done" });
+  });
+
   it("projects an authorized collector failure without failing a mixed batch", async () => {
     const failed = addRun("failed", {
       status: "failed",

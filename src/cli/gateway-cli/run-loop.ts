@@ -49,7 +49,10 @@ import {
   createGatewayRunTerminal,
   type GatewayShutdownFailure as ShutdownFailure,
 } from "./run-loop-terminal.js";
-import type { ShutdownHardExitWatchdog } from "./shutdown-hard-exit.js";
+import {
+  armShutdownHardExitWatchdog,
+  type ShutdownHardExitWatchdog,
+} from "./shutdown-hard-exit.js";
 import { GatewayUpdateSuccessor } from "./update-successor.js";
 const gatewayLog = createSubsystemLogger("gateway");
 const HARD_EXIT_WATCHDOG_GRACE_MS = 2_000;
@@ -103,6 +106,14 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
   let forceActiveRestartExit: (() => void) | null = null;
   let installationReplacement: GatewayInstallationReplacement | undefined;
   let pendingRestartCompletion: GatewayBootLifecycleCompletion | undefined;
+  let supervisedRestartHandoff:
+    | {
+        handoffId: string;
+        pid: number;
+        supervisor: string;
+        createdAt: number;
+      }
+    | undefined;
   let bootCompletion: Promise<void> | undefined;
   const completeBoot = (completion: GatewayBootLifecycleCompletion) => {
     pendingRestartCompletion = undefined;
@@ -516,6 +527,17 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
             await markRestartHandoffUnavailable();
           }
           return reacquireAndResumeInProcessRestart();
+        }
+        if (handoff && supervisorMode === "systemd") {
+          supervisedRestartHandoff = {
+            handoffId: handoff.intentId,
+            pid: handoff.pid,
+            // The loop's resolved supervisor mode is authoritative: the handoff
+            // record echoes the same value in production, and the watchdog
+            // description must not depend on the persisted copy.
+            supervisor: supervisorMode,
+            createdAt: handoff.createdAt,
+          };
         }
         if (supervisorMode === "launchd") {
           const spawned = await loopExit.waitForLaunchdRestartHandoff(respawn.handoffSpawned);
@@ -1287,5 +1309,25 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
       params.onProcessResourcesSettled?.(runtimeResourcesRetained ? "retained" : outcome),
   });
   const code = hostExitRequested && terminalExitCode === 0 ? hostExitCode : (terminalExitCode ?? 0);
-  return cleanup.finish(code, failures, loopFailure);
+  const exitCode = cleanup.finish(code, failures, loopFailure);
+  if (
+    supervisedRestartHandoff &&
+    params.ownsProcessLifecycle === true &&
+    exitCode === 0 &&
+    failures.length === 0
+  ) {
+    const handoff = supervisedRestartHandoff;
+    process.exitCode = 0;
+    armShutdownHardExitWatchdog({
+      delayMs: HARD_EXIT_WATCHDOG_GRACE_MS,
+      describePending: () =>
+        `restart handoff ${handoff.handoffId}; pid=${handoff.pid}; supervisor=${handoff.supervisor}; shutdownElapsedMs=${Math.max(0, Math.round(Date.now() - handoff.createdAt))}; pending=${restartTrace.formatGatewayPendingCloseSteps()}`,
+      onError: (error) => {
+        gatewayLog.warn(
+          `supervised restart hard-exit watchdog failed; retaining natural exit: ${formatErrorMessage(error)}`,
+        );
+      },
+    });
+  }
+  return exitCode;
 }

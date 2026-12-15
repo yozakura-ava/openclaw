@@ -502,6 +502,7 @@ export function createRequestNativeSubagentRuntime(
             currentSessionKeys: new Set([source.options.sessionKey]),
             currentAgentId: source.options.agentId,
             config: source.options.config,
+            expectedRequester: { sessionId: source.options.sessionId },
             assertCurrent,
           },
           () =>

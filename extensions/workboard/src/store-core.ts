@@ -14,12 +14,14 @@ import type { PersistedWorkboardCard } from "./persistence-types.js";
 import { normalizeAutomationPatch, normalizeCardAutomation } from "./store-automation.js";
 import { WorkboardBoardStore } from "./store-boards.js";
 import {
+  assertCanAppendComment,
   assertCanMutateClaimedCard,
   cardBoardId,
   cardParentIds,
   cardSessionKey,
   isActiveDependencyTarget,
   isDependencyPromotableStatus,
+  normalizeId,
   syncExecutionAttemptMetadata,
   updateEvent,
   appendEvent,
@@ -196,7 +198,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
   }
 
   async get(id: string): Promise<WorkboardCard | undefined> {
-    const entry = await this.store.lookup(id.trim());
+    const entry = await this.store.lookup(normalizeId(id));
     return entry?.card;
   }
 
@@ -318,6 +320,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     const sessionKey = normalizeOptionalString(input.sessionKey);
     const runId = normalizeRunId(input.runId);
     const sourceUrl = normalizeOptionalString(input.sourceUrl);
+    const postedBy = normalizeOptionalString(input.postedBy);
     const normalizedExecution = normalizeExecution(input.execution);
     const execution =
       normalizedExecution?.status === "running" && (heldBySchedule || heldByDependencies)
@@ -379,6 +382,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
       ...(sessionKey ? { sessionKey } : {}),
       ...(runId ? { runId } : {}),
       ...(sourceUrl ? { sourceUrl } : {}),
+      ...(postedBy ? { postedBy } : {}),
       ...(execution ? { execution } : {}),
       ...(startedAt ? { startedAt } : {}),
       ...(completedAt ? { completedAt } : {}),
@@ -568,6 +572,10 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
         effectivePatch.sourceUrl === undefined
           ? existing.sourceUrl
           : normalizeOptionalString(effectivePatch.sourceUrl),
+      postedBy:
+        effectivePatch.postedBy === undefined
+          ? existing.postedBy
+          : normalizeOptionalString(effectivePatch.postedBy),
       execution,
       metadata:
         effectivePatch.templateId === undefined
@@ -617,7 +625,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
         options.ownerSlot,
       );
       if (result === "owner_busy") {
-        throw new Error(`Owner ${options.ownerSlot.ownerId} already has active Workboard work.`);
+        throw new WorkboardOwnerActiveWorkError(options.ownerSlot.ownerId);
       }
       updated = result === "updated";
     } else {
@@ -665,7 +673,7 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     options: { expectedUpdatedAt?: number } = {},
   ): Promise<WorkboardDeleteResult> {
     return await this.enqueueMutation(async () => {
-      const cardId = id.trim();
+      const cardId = normalizeId(id);
       const deleted =
         options.expectedUpdatedAt === undefined
           ? await this.store.delete(cardId)
@@ -704,7 +712,10 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     }
     const comment = { id: randomUUID(), body, createdAt: now };
     return await this.updateMetadata(id, (existing) => {
-      assertCanMutateClaimedCard(existing, scope);
+      // Comment-append carve-out (card fefc020a): an authenticated scope with
+      // the explicit authorizeCommentAppend marker may append to a claimed
+      // card; everyone else keeps the strict shared fence.
+      assertCanAppendComment(existing, scope);
       return {
         ...existing.metadata,
         comments: [...(existing.metadata?.comments ?? []), comment].slice(-MAX_CARD_COMMENTS),
@@ -746,6 +757,85 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
     return await this.enqueueMutation(() =>
       this.linkCardsDirect(parentId, childId, Date.now(), { scope }),
     );
+  }
+
+  /**
+   * Demote or unlink a parent/child dependency pair. Documented contract:
+   * docs/skills/workboard-management/dep-gate-blocked-parent-recovery.md
+   * (card d844a0c4; exposed by card cfbd808f; tool exposure re-ports in
+   * slice B).
+   *
+   * `demote` (default) rewrites BOTH sides of the pair — the child's
+   * `parent` link and the parent's `child` link — to `relates_to` with
+   * `targetCardId` kept, so lineage stays traceable while the dep gate
+   * (which reads `parent`-typed links) no longer binds the child. `unlink`
+   * removes both links; use only when the relationship itself is spurious.
+   * Other dependency links on the child are left untouched, so a
+   * multi-parent child stays gated by its remaining parents.
+   *
+   * Both cards are mutation-scoped (`assertCanMutateClaimedCard` on each);
+   * if the pair is not present on BOTH cards the call throws — no silent
+   * success, no partial demotion. The write runs inside the mutation queue
+   * and re-reads both cards, so a concurrent edit fails loudly via the
+   * optimistic-concurrency window instead of clobbering.
+   *
+   * Re-ported onto v2026.12.4 (workboard re-port slice A, card
+   * 47cb5939-c55f-46e5-b05c-167c941a1e3f).
+   */
+  async linkDemote(
+    childId: string,
+    parentId: string,
+    options: { mode?: "demote" | "unlink"; scope?: WorkboardMutationScope } = {},
+  ): Promise<{ child: WorkboardCard; parent: WorkboardCard }> {
+    return await this.enqueueMutation(async () => {
+      // Defensive normalization: transport-injected \r must not defeat the
+      // link-pair compare or the lookups below.
+      const normalizedChildId = normalizeId(childId);
+      const normalizedParentId = normalizeId(parentId);
+      if (normalizedChildId === normalizedParentId) {
+        throw new Error("parent and child cards must differ.");
+      }
+      const child = await this.get(normalizedChildId);
+      const parent = await this.get(normalizedParentId);
+      if (!child) {
+        throw new Error(`card not found: ${childId}`);
+      }
+      if (!parent) {
+        throw new Error(`card not found: ${parentId}`);
+      }
+      assertCanMutateClaimedCard(child, options.scope);
+      assertCanMutateClaimedCard(parent, options.scope);
+      const mode = options.mode === "unlink" ? "unlink" : "demote";
+      const childLinkIndex = (child.metadata?.links ?? []).findIndex(
+        (link) => link.type === "parent" && link.targetCardId === normalizedParentId,
+      );
+      const parentLinkIndex = (parent.metadata?.links ?? []).findIndex(
+        (link) => link.type === "child" && link.targetCardId === normalizedChildId,
+      );
+      if (childLinkIndex < 0 || parentLinkIndex < 0) {
+        throw new Error(`dependency link pair not found: ${childId} -> ${parentId}`);
+      }
+      const rewriteLinks = (card: WorkboardCard, index: number): WorkboardLink[] => {
+        const links = [...(card.metadata?.links ?? [])];
+        if (mode === "unlink") {
+          links.splice(index, 1);
+        } else {
+          const link = links[index];
+          if (!link) {
+            throw new Error(`dependency link missing at index ${index} on card ${card.id}`);
+          }
+          links[index] = { ...link, type: "relates_to" };
+        }
+        return links;
+      };
+      await this.updateCard(parent, {
+        metadata: { ...parent.metadata, links: rewriteLinks(parent, parentLinkIndex) },
+      });
+      const nextChild = await this.updateCard(child, {
+        metadata: { ...child.metadata, links: rewriteLinks(child, childLinkIndex) },
+      });
+      return { child: nextChild, parent: await this.requireCard(normalizedParentId) };
+    });
   }
 
   protected async linkCardsDirect(
@@ -888,6 +978,20 @@ export class WorkboardCoreStore extends WorkboardBoardStore {
       return card;
     }
     return await this.updateCard(card, { status: target });
+  }
+}
+
+/**
+ * Thrown when an owner-slot mutation is rejected because the owner already has
+ * active Workboard work (the claim fence). Callers such as store-workflow's
+ * claim catch this to enrich the rejection with the blocking claim's holder
+ * details. Re-ported onto v2026.12.4 (workboard re-port slice A, card
+ * 47cb5939-c55f-46e5-b05c-167c941a1e3f).
+ */
+export class WorkboardOwnerActiveWorkError extends Error {
+  constructor(readonly ownerId: string) {
+    super(`Owner ${ownerId} already has active Workboard work.`);
+    this.name = "WorkboardOwnerActiveWorkError";
   }
 }
 

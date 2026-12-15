@@ -9,6 +9,7 @@ import {
   requireReadableSessionReferences,
   type SessionReferenceGateway,
 } from "./sessions-board-references.js";
+import { normalizeId } from "./store-card-helpers.js";
 import type { WorkboardStore } from "./store.js";
 import {
   cardIdField,
@@ -260,7 +261,9 @@ export function createWorkboardOrchestrationTools(params: {
       description: "List persisted Workboard run attempts for one card.",
       parameters: CardIdSchema,
       execute: async (_toolCallId, rawParams) => {
-        const id = readStringParam(asNonArrayRecord(rawParams), "id", { required: true });
+        const id = normalizeId(
+          readStringParam(asNonArrayRecord(rawParams), "id", { required: true }),
+        );
         const card = await store.requireCardByIdOrPrefix(id);
         const result = await store.runs(card.id);
         return jsonResult({ ...result, card: redactClaimToken(result.card) });
@@ -329,7 +332,9 @@ export function createWorkboardOrchestrationTools(params: {
       description: "Delete a persisted Workboard notification subscription.",
       parameters: toolSchemas.notify_unsubscribe,
       execute: async (_toolCallId, rawParams) => {
-        const id = readStringParam(asNonArrayRecord(rawParams), "id", { required: true });
+        const id = normalizeId(
+          readStringParam(asNonArrayRecord(rawParams), "id", { required: true }),
+        );
         return jsonResult(await store.deleteNotificationSubscription(id));
       },
     },

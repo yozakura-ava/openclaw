@@ -159,6 +159,7 @@ CREATE TABLE "workboard_cards" (
   "run_id" text COLLATE "C",
   "task_id" text COLLATE "C",
   "source_url" text COLLATE "C",
+  "posted_by" text COLLATE "C",
   "position" double precision NOT NULL,
   "created_at" bigint NOT NULL,
   "updated_at" bigint NOT NULL,

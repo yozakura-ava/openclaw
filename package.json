@@ -359,7 +359,6 @@
     "!dist/extensions/lobster/**",
     "!dist/extensions/longcat/**",
     "!dist/extensions/mattermost/**",
-    "!dist/extensions/memory-lancedb/**",
     "!dist/extensions/meta/**",
     "!dist/extensions/matrix/**",
     "!dist/extensions/mistral/**",

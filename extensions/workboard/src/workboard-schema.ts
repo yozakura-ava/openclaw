@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const WORKBOARD_SCHEMA_SQL = `
     CREATE TABLE IF NOT EXISTS workboard_schema_migrations (
@@ -45,6 +45,7 @@ export const WORKBOARD_SCHEMA_SQL = `
       run_id TEXT,
       task_id TEXT,
       source_url TEXT,
+      posted_by TEXT,
       position REAL NOT NULL,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
