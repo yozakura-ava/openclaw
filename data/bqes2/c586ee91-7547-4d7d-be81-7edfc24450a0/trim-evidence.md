@@ -83,3 +83,53 @@ were not closed (Craig's dispositions pending).
 ## Constraints honored
 
 No merge, no main touch, no CI dispatch, no gateway/release-dir contact; scoped work only; CPU guard n/a (no heavy jobs).
+
+## Rin r2 REWORK — ci-gate dangling needs refs (2026-12-15 ~21:00Z)
+
+**Finding (Rin r2, HIGH 1/0/0, orchestrator-verified at 52e4070c9d530289115229ff91f93c4bfc47affa).**
+ci-gate's JOB_RESULTS heredoc still evaluated `needs.<removed-job>.result` for 7 jobs deleted by the trim —
+checks-windows, macos-node, macos-swift, macos-swift-packages, ios-build, ios-screenshot-capture,
+published-driver-update (former lines 5853–5858 and 5864) — plus a retained scheduled-iOS coalescing branch
+(`"ios-build:true:cancelled"`) and its dedicated `ALLOW_COALESCED_IOS` env. AC3 had checked `needs:` lists but not
+`needs.<job>.result` expression references. The r2 dispatch additionally named ios-screenshot-evidence, android,
+android-screenshots, android-access-native; all four still exist as job definitions in ci.yml (34-job parse), so
+their JOB_RESULTS entries are retained per the "keep entries for existing jobs" constraint. The earlier builder
+claim "no `needs.<removed>.` context references remain" was wrong for these 7 expression sites.
+
+**Fix (this commit; scope: ci.yml + this evidence file only).**
+- Removed the 7 stale JOB_RESULTS entries listed above.
+- Removed the iOS coalescing branch (5 lines: comment + `if`/`echo`/`continue`/`fi`) in the
+  "Verify selected CI lanes" step and replaced it with a comment; removed the now-unused
+  `ALLOW_COALESCED_IOS` env line (its only consumer was the removed branch).
+- Net diff: 13 lines removed, 1 line added. Entries for existing jobs (incl. ios-screenshot-evidence, android,
+  android-screenshots, android-access-native, docker-seed-e2e, postgres-conformance, schema-reader-floor,
+  pr-failure-report, preflight, check-plan, build-artifacts, all shards) and the aggregation semantics untouched.
+  The `Record published-driver dispatch limitation` step remains: its `if:` references only
+  `needs.preflight.outputs.*` (preflight retained), not a removed job, so it is outside the removal criterion.
+
+**Checker (new, run from /tmp so repo scope stays ci.yml + evidence).**
+`python3 /tmp/check_ci_gate_needs.py` — PyYAML-parse ci.yml, collect 34 job ids, assert ci-gate's declared
+`needs:` (33 entries) ⊆ existing jobs, extract every `needs.<id>` reference from all ci-gate strings (if:/env:/
+runs-on:/steps/scripts) and assert resolution into ci-gate's needs list (`needs.*` wildcard allowed), assert every
+JOB_RESULTS entry name ∈ ci-gate needs, repeat declared-needs + expression-ref checks for all 33 other jobs,
+and `bash -n` the modified gate script. Output on fixed file:
+
+```
+[ok] PyYAML parsed .github/workflows/ci.yml
+[ok] job ids collected: 34 jobs
+[ok] ci-gate needs: 33 entries, all exist in workflow
+[ok] ci-gate needs.<id> expression refs: 33 distinct, all resolve to ci-gate needs list
+[ok] JOB_RESULTS: 33 entries, all names in ci-gate needs list
+[ok] scanned 33 non-gate jobs: declared needs and needs.<id> refs checked
+[ok] needs.* wildcard usage present (contextual, allowed)
+[ok] bash -n: ci-gate 'Verify selected CI lanes' script syntax valid
+
+PASS: no dangling needs references in ci.yml
+EXIT=0
+```
+
+Negative control (checker against pre-fix HEAD:ci.yml) correctly FAILs on exactly the 7 dangling refs
+(checks-windows, ios-build, ios-screenshot-capture, macos-node, macos-swift, macos-swift-packages,
+published-driver-update) in both the expression-ref and JOB_RESULTS assertions — the checker is not vacuous.
+PyYAML parse of the fixed ci.yml: clean (34 jobs). CI run 49641222279 (dispatched pre-r2 on 52e4070c) failed on
+exactly this parse error; re-dispatch on the fixed tip is orchestrator-owned.
