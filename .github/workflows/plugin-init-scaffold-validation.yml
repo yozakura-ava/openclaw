@@ -1,6 +1,8 @@
 name: Plugin Init Scaffold Validation
 
 on:
+  schedule:
+    - cron: "23 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

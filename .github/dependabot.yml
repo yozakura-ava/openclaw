@@ -1,9 +1,5 @@
 # Dependabot configuration
 # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
-#
-# Trimmed 2026-12-15 per card c586ee91-7547-4d7d-be81-7edfc24450a0 (Ava-approved):
-# kept npm (/) and github-actions (/) at weekly cadence with reduced PR limits;
-# removed swift x4, gradle /apps/android, docker / (fork never builds/publishes these).
 
 version: 2
 
@@ -19,7 +15,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
       exclude:
@@ -36,7 +32,7 @@ updates:
         update-types:
           - minor
           - patch
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 20
     registries:
       - npm-npmjs
 
@@ -44,7 +40,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 2
     groups:
@@ -54,4 +50,97 @@ updates:
         update-types:
           - minor
           - patch
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 5
+
+  # Swift Package Manager - macOS app
+  - package-ecosystem: swift
+    directory: /apps/macos
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 2
+    groups:
+      swift-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    open-pull-requests-limit: 5
+
+  # Swift Package Manager - shared OpenClawKit
+  - package-ecosystem: swift
+    directory: /apps/shared/OpenClawKit
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 2
+    groups:
+      swift-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    open-pull-requests-limit: 5
+
+  # Swift Package Manager - isolated MLX TTS helper
+  - package-ecosystem: swift
+    directory: /apps/macos-mlx-tts
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 2
+    groups:
+      swift-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    open-pull-requests-limit: 5
+
+  # Swift Package Manager - Swabble
+  - package-ecosystem: swift
+    directory: /apps/swabble
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 2
+    groups:
+      swift-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    open-pull-requests-limit: 5
+
+  # Gradle - Android app
+  - package-ecosystem: gradle
+    directory: /apps/android
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 2
+    groups:
+      android-deps:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    open-pull-requests-limit: 5
+
+  # Docker base images
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 2
+    groups:
+      docker-images:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 5
