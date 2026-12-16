@@ -1,0 +1,7 @@
+AC1 scoped rg verification (2026-12-16T00:56:31Z, head fb6a93b351f)
+patches-dir-exit:1
+patches-readme-exit:1
+workspace-yaml-exit:1
+check-mts-exit:1
+lockfile-patch-exit:1
+patches-ls-exit:1

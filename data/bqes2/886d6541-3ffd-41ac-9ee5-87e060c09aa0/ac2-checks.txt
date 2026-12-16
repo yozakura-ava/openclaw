@@ -1,0 +1,11 @@
+AC2 evidence (2026-12-16, card 886d6541-3ffd-41ac-9ee5-87e060c09aa0)
+
+pnpm install --lockfile-only (taskset -c 0,1, CI=1):
+exit 0; "Done in 3.9s using pnpm v12.15.0"; lockfile passes supply-chain policies.
+Lockfile diff: 2 insertions, 3 deletions — patchedPackages entry and patch_hash suffix removed; plain zod@3.25.76 resolution (Discord SDK dependency) retained.
+
+pnpm install --frozen-lockfile --prefer-offline (taskset -c 0,1): exit 0.
+
+pnpm run deps:patches:check (node --import ./scripts/tsx.mjs scripts/check-package-patches.mts, taskset -c 0,1):
+exit 0; output: "PASS package patch guard: no new pnpm patches; 16 approved patches allowlisted."
+(16 = was 17, one zod entry removed.)
