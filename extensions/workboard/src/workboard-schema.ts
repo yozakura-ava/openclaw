@@ -45,7 +45,6 @@ export const WORKBOARD_SCHEMA_SQL = `
       run_id TEXT,
       task_id TEXT,
       source_url TEXT,
-      posted_by TEXT,
       position REAL NOT NULL,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
@@ -67,7 +66,8 @@ export const WORKBOARD_SCHEMA_SQL = `
       archived_at INTEGER,
       stale_json TEXT,
       lifecycle_status_source_updated_at INTEGER,
-      failure_count INTEGER
+      failure_count INTEGER,
+      posted_by TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS workboard_cards_board_status_idx
       ON workboard_cards(board_id, status, position);

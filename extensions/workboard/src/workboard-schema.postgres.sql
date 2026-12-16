@@ -159,7 +159,6 @@ CREATE TABLE "workboard_cards" (
   "run_id" text COLLATE "C",
   "task_id" text COLLATE "C",
   "source_url" text COLLATE "C",
-  "posted_by" text COLLATE "C",
   "position" double precision NOT NULL,
   "created_at" bigint NOT NULL,
   "updated_at" bigint NOT NULL,
@@ -182,6 +181,7 @@ CREATE TABLE "workboard_cards" (
   "stale_json" text COLLATE "C",
   "lifecycle_status_source_updated_at" bigint,
   "failure_count" bigint,
+  "posted_by" text COLLATE "C",
   PRIMARY KEY ("id")
 );
 
