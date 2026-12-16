@@ -15,7 +15,7 @@ OpenClaw LanceDB-backed long-term memory plugin with auto-recall, auto-capture, 
 ## Distribution
 
 - Package: `@openclaw/memory-lancedb`
-- Install route: npm or ClawHub: `@openclaw/memory-lancedb`
+- Install route: included in OpenClaw, and also from npm or ClawHub: `@openclaw/memory-lancedb`
 
 ## Surface
 
