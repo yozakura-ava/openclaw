@@ -1,0 +1,24 @@
+===== extensions/workboard/src/store.test.ts =====
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m90 passed[39m[22m[90m (90)[39m
+rc=0 end extensions/workboard/src/store.test.ts
+===== extensions/workboard/src/tools.test.ts =====
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m27 passed[39m[22m[90m (27)[39m
+rc=0 end extensions/workboard/src/tools.test.ts
+===== src/agents/tools/agents-wait-tool.test.ts =====
+ [32m✓[39m [30m[42m agents-tools [49m[39m src/agents/tools/agents-wait-tool.test.ts[2m > [22magents_wait[2m > [22mlogs a failed final-answer read and returns the preview with the unavailable notice[33m 929[2mms[22m[39m
+ [32m✓[39m [30m[42m agents-tools [49m[39m src/agents/tools/agents-wait-tool.test.ts[2m > [22magents_wait[2m > [22mkeeps a long collector wait alive until failed (Code Mode: false)[32m 14[2mms[22m[39m
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m46 passed[39m[22m[90m (46)[39m
+rc=0 end src/agents/tools/agents-wait-tool.test.ts
+===== src/agents/tools/media-generate-background-shared.wake-retry.test.ts =====
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m5 passed[39m[22m[90m (5)[39m
+rc=0 end src/agents/tools/media-generate-background-shared.wake-retry.test.ts
+===== src/config/sessions/session-transcript-admission-retry.test.ts =====
+rc=1 end src/config/sessions/session-transcript-admission-retry.test.ts
+===== src/plugins/plugin-db-connection-guard.test.ts =====
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+rc=0 end src/plugins/plugin-db-connection-guard.test.ts

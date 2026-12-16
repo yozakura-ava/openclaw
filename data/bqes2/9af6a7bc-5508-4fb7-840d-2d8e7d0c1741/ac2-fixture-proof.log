@@ -1,0 +1,29 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./control-ui-i18n-config.json" without import attributes (scripts/lib/control-ui-i18n-sync-plan.ts:2:41). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./control-ui-i18n-config.json" without import attributes (scripts/lib/control-ui-i18n-sync-plan.ts:2:41). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./control-ui-i18n-config.json" without import attributes (scripts/lib/control-ui-i18n-sync-plan.ts:2:41). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - JSON import "./control-ui-i18n-config.json" without import attributes (scripts/lib/control-ui-i18n-sync-plan.ts:2:41). Add `with { type: 'json' }`
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/home/ava-agent/.openclaw/canonical-worktrees/fold-v2026.12.12[39m
+
+[90mstdout[2m | extensions/workboard/src/tmp-ac2-fixture-migration.test.ts[2m > [22m[2mAC2: stock 12.12 workboard plugin opens a schema-3 fixture copy[2m > [22m[2mmigrates to schema-5, adds posted_by, and opens cleanly
+[22m[39mAC2-CASE-A plugin-open-clean=true posted_by-added=true migration-rows=["schema-4","schema-5"] (FINDING: stock strict-rebuild does not preserve a pre-existing schema-3 row)
+
+ [32m✓[39m [30m[42m extension-database-workers [49m[39m extensions/workboard/src/tmp-ac2-fixture-migration.test.ts[2m > [22mAC2: stock 12.12 workboard plugin opens a schema-3 fixture copy[2m > [22mmigrates to schema-5, adds posted_by, and opens cleanly[33m 2261[2mms[22m[39m
+[90mstdout[2m | extensions/workboard/src/tmp-ac2-fixture-migration.test.ts[2m > [22m[2mAC2: stock 12.12 workboard plugin opens a schema-3 fixture copy[2m > [22m[2mcase B: fixture pre-seeded schema-3/4 keeps all three rows after open (schema-3/4/5 + posted_by)
+[22m[39mAC2-FIXTURE-OK migrations=schema-3,schema-4,schema-5 posted_by=present posted_by-value=tsubaki plugin-open=clean
+
+ [32m✓[39m [30m[42m extension-database-workers [49m[39m extensions/workboard/src/tmp-ac2-fixture-migration.test.ts[2m > [22mAC2: stock 12.12 workboard plugin opens a schema-3 fixture copy[2m > [22mcase B: fixture pre-seeded schema-3/4 keeps all three rows after open (schema-3/4/5 + posted_by)[33m 3483[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m   Start at [22m 02:01:34
+[2m   Duration [22m 9.82s[2m (tests 63%, transform 17%, import 12%, setup 8%)[22m
+
