@@ -1426,6 +1426,22 @@ const config = {
     "src/gateway/openclaw-id/tunnel-principal.ts": ["types"],
     "src/gateway/openclaw-id/tunnel-runtime.ts": ["exports"],
     "src/gateway/openclaw-id/tunnel-supervisor.ts": ["exports", "types"],
+    // Claim-conflict tests exercise the ring-buffer cap, the reset seam and the
+    // takeover/claim_on_done/claim_on_archived kind union directly; the full-tree
+    // scan still audits those consumers.
+    "extensions/workboard/src/store-claim-conflict.ts": ["exports", "types"],
+    // Workboard persistence tests pin the consumer-surface evidence kind union directly.
+    "extensions/workboard/src/persistence-types.ts": ["types"],
+    // Wake-retry tests drive the completion-wake retry loop (hard bounds kept:
+    // 12 attempts / 300 000 ms) through the exported entry point; the full-tree
+    // scan still audits that consumer.
+    "src/agents/tools/media-generate-background-shared.ts": ["exports"],
+    // Process-boundary force-exit tests read the default grace constant directly.
+    "src/gateway/server-close-force-exit.ts": ["exports"],
+    // Connection-guard tests exercise fatal-error classification and the reconnect
+    // scheduler directly (no pool in the test process); the full-tree scan still
+    // audits those consumers.
+    "src/plugins/plugin-db-connection-guard.ts": ["exports"],
   },
   workspaces: {
     ".": {

@@ -23,7 +23,9 @@ import type { SessionReferenceEdits } from "./sessions-board-references.js";
  * Re-ported onto v2026.12.4 (workboard re-port slice A, card
  * 47cb5939-c55f-46e5-b05c-167c941a1e3f).
  */
-export type ConsumerSurfaceEvidenceKind = "code" | "skill" | "research";
+// Module-internal on purpose (knip unused-export ratchet is hard-zero; the
+// exported evidence type below is the only public surface).
+type ConsumerSurfaceEvidenceKind = "code" | "skill" | "research";
 
 export type ConsumerSurfaceEvidence = {
   kind: ConsumerSurfaceEvidenceKind;

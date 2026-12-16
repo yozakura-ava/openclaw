@@ -15,9 +15,11 @@
 // 47cb5939-c55f-46e5-b05c-167c941a1e3f): 12.4 verified to have no equivalent
 // surface before this port.
 
-export const CLAIM_CONFLICT_HISTORY_CAP = 64;
+// Module-internal on purpose (knip unused-export ratchet is hard-zero; no
+// consumers exist outside this module).
+const CLAIM_CONFLICT_HISTORY_CAP = 64;
 
-export type WorkboardClaimConflictKind =
+type WorkboardClaimConflictKind =
   | "takeover" // foreign live claim rejected (prior owner kept in event)
   | "claim_on_done" // claim attempt on a card in "done" status (rejected)
   | "claim_on_archived"; // claim attempt on an archived card (rejected)
@@ -44,6 +46,7 @@ export function snapshotClaimConflictHistory(): readonly WorkboardClaimConflictE
   return claimConflictHistory.slice();
 }
 
-export function clearClaimConflictHistory(): void {
+// Module-internal reset seam (knip unused-export ratchet is hard-zero).
+function clearClaimConflictHistory(): void {
   claimConflictHistory.length = 0;
 }
