@@ -37,6 +37,7 @@ export function isPluginDbFatalConnectionError(error: unknown): boolean {
     if (typeof code === "string" && PG_RECOVERABLE_CONNECTION_SQLSTATES.has(code.trim().toUpperCase())) {
       return true;
     }
+    // SAFETY: error-graph candidates are unknown-origin values; only the optional message field of a record-shaped candidate is read.
     const message = (candidate as { message?: unknown } | null)?.message;
     if (typeof message === "string" && PG_RECOVERABLE_CONNECTION_MESSAGE_RE.test(message)) {
       return true;

@@ -1,9 +1,18 @@
 // Post-shutdown force exit: after the gateway logs "shutdown completed", natural process
 // exit relies on every handle being released. A single stray handle (worker, native socket)
 // hangs the process forever, and systemd Restart=never fires because the unit stays active.
-// This watchdog is the bounded exit guarantee for that final window. The timer is kept
-// ref'd on purpose: it must fire exactly when a stray handle keeps the loop alive.
+// This watchdog is the bounded exit guarantee for that final window. It is rebuilt on the
+// stock shutdown-hard-exit primitive: SIGKILL instead of forced termination (which the lint
+// rule no-forced-process-exit bans for V8 worker-join deadlock safety) and an independent worker
+// thread holding an absolute monotonic deadline, so the guarantee survives even a
+// main-thread event loop blocked solid (the 7-hour hung-shutdown incident class). A clean
+// exit discards the unref'd timer and worker with the loop itself.
 // See data/bug-diagnoses/e075d56f-a21c-4eed-b45e-c2d162d37cdb.md (defect B).
+import {
+  armShutdownHardExitWatchdog,
+  type ShutdownHardExitWatchdog,
+} from "../cli/gateway-cli/shutdown-hard-exit.js";
+import { formatErrorMessage } from "../infra/errors.js";
 import type { SubsystemLogger } from "../logging/subsystem.js";
 
 export const GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS = 5_000;
@@ -12,22 +21,25 @@ export function armGatewayShutdownForceExit(params: {
   logger: Pick<SubsystemLogger, "warn">;
   failed?: boolean;
   graceMs?: number;
-  exitImpl?: (code: number) => void;
-  setTimeoutImpl?: typeof setTimeout;
-}): void {
+}): ShutdownHardExitWatchdog {
   const graceMs = Math.max(0, Math.floor(params.graceMs ?? GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS));
-  const setTimeoutImpl = params.setTimeoutImpl ?? setTimeout;
-  const exitImpl = params.exitImpl ?? ((code: number) => process.exit(code));
-  const timer = setTimeoutImpl(() => {
-    params.logger.warn(
-      `gateway still running ${graceMs}ms after shutdown completed; forcing process exit ` +
-        "(a stray handle kept the event loop alive)",
-    );
-    exitImpl(params.failed ? 1 : 0);
-  }, graceMs);
-  // Deliberately NOT unref'd: an unref'd timer would never fire in the exact hang we guard
-  // against. A clean exit discards the pending timer with the loop itself.
-  void timer;
+  return armShutdownHardExitWatchdog({
+    delayMs: graceMs,
+    describePending: () =>
+      params.failed
+        ? "shutdown completed with cleanup errors"
+        : "shutdown completed cleanly",
+    onError: (error) => {
+      // Shutdown must retain the guarantee even if warning delivery fails.
+      try {
+        params.logger.warn(
+          `gateway force-exit watchdog failed to arm: ${formatErrorMessage(error)}`,
+        );
+      } catch {
+        // Warning path is best-effort; the watchdog deadline still stands.
+      }
+    },
+  });
 }
 
 /** Why the post-shutdown force-exit watchdog was armed or left disarmed. */
@@ -42,8 +54,8 @@ export type GatewayForceExitArmingDecision = {
  * The restart gate is `restartExpectedMs`, never the close reason: a restart-flavored
  * reason without `restartExpectedMs` is still a terminal close. Embedded/test hosts are
  * protected two ways: they can pass `forceExitAfterClose: false`, and any Vitest run
- * (real timers included) never arms the ref'd `process.exit`, so a real-timer
- * `exitAfterClose: true` test close cannot kill the test worker.
+ * (real timers included) never arms the watchdog, so a real-timer `exitAfterClose: true`
+ * test close cannot SIGKILL the test worker.
  */
 export function resolveGatewayForceExitArming(params: {
   restart: boolean;
@@ -63,7 +75,7 @@ export function resolveGatewayForceExitArming(params: {
   if (params.vitest !== undefined) {
     return {
       armed: false,
-      why: "vitest run: real-timer test closes must not schedule process.exit",
+      why: "vitest run: real-timer test closes must not arm the force-exit watchdog",
     };
   }
   return { armed: true, why: "terminal process-owning close" };

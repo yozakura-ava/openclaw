@@ -74,8 +74,10 @@ const MEDIA_GENERATION_COMPLETION_HANDOFF_TIMEOUT_MS = 120_000;
 // rejected handoff (e.g. cron run completion handoffs are reserved for
 // server-owned callers) previously looped every ~2s for hours. Both branches now
 // stop after a bounded attempt count and a bounded observation window.
-export const MEDIA_GENERATION_COMPLETION_HANDOFF_MAX_ATTEMPTS = 12;
-export const MEDIA_GENERATION_COMPLETION_HANDOFF_QUEUED_TIMEOUT_MS = 300_000;
+// Module-internal on purpose (knip unused-export ratchet is hard-zero; these are
+// only read here as the defaults below — boundsOverride is the test seam).
+const MEDIA_GENERATION_COMPLETION_HANDOFF_MAX_ATTEMPTS = 12;
+const MEDIA_GENERATION_COMPLETION_HANDOFF_QUEUED_TIMEOUT_MS = 300_000;
 
 export type MediaGenerateBackgroundScheduler = (work: () => Promise<void>) => void;
 

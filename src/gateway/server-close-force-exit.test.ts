@@ -1,55 +1,74 @@
-import assert from "node:assert/strict";
-import { describe, expect, it, vi } from "vitest";
+// Process-boundary proof: the rebuilt post-shutdown force-exit watchdog (stock
+// shutdown-hard-exit primitive) SIGKILLs a process that refuses to exit naturally,
+// whether the event loop is merely retained by a stray handle or blocked solid.
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it } from "vitest";
 import {
   GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS,
-  armGatewayShutdownForceExit,
   resolveGatewayForceExitArming,
 } from "./server-close-force-exit.js";
 
+const forceExitModuleUrl = pathToFileURL(
+  path.resolve("src/gateway/server-close-force-exit.ts"),
+).href;
+
+function runForceExitChild(scriptBody: string) {
+  const script = `
+    import { writeSync } from "node:fs";
+    import { armGatewayShutdownForceExit } from ${JSON.stringify(forceExitModuleUrl)};
+
+    ${scriptBody}
+  `;
+  const result = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "--input-type=module", "--eval", script],
+    {
+      cwd: path.resolve("."),
+      encoding: "utf8",
+      env: { ...process.env, VITEST: undefined },
+      killSignal: "SIGKILL",
+      timeout: 5_000,
+    },
+  );
+  const diagnostics = JSON.stringify(result);
+  return { result, diagnostics };
+}
+
 describe("post-shutdown force exit (e075d56f defect B)", () => {
-  it("force-exits within the grace budget after shutdown completed", async () => {
-    const exitImpl = vi.fn<(code: number) => void>();
-    const started = Date.now();
-    armGatewayShutdownForceExit({
-      logger: { warn: vi.fn() },
-      graceMs: 20,
-      exitImpl,
-    });
-    await vi.waitFor(() => {
-      expect(exitImpl).toHaveBeenCalledOnce();
-    }, { timeout: 1_000 });
-    expect(Date.now() - started).toBeLessThan(1_000);
-    expect(exitImpl).toHaveBeenCalledWith(0);
+  it("SIGKILLs a process retained by a stray handle after the grace budget", () => {
+    const { result, diagnostics } = runForceExitChild(`
+      armGatewayShutdownForceExit({
+        logger: { warn: (m) => writeSync(2, m + "\\n") },
+        graceMs: 300,
+      });
+      writeSync(1, "force-exit-armed\\n");
+      // Stray handle: keeps the loop alive so the process never exits naturally.
+      setInterval(() => {}, 1_000);
+    `);
+    expect(result.stdout, diagnostics).toContain("force-exit-armed\n");
+    expect(result.stderr, diagnostics).toContain("forcing SIGKILL");
+    expect(result.error, diagnostics).toBeUndefined();
+    expect(result.status, diagnostics).toBeNull();
+    expect(result.signal, diagnostics).toBe("SIGKILL");
   });
 
-  it("uses a non-zero exit code when cleanup failed", () => {
-    const exitImpl = vi.fn<(code: number) => void>();
-    armGatewayShutdownForceExit({
-      logger: { warn: vi.fn() },
-      graceMs: 10,
-      failed: true,
-      exitImpl,
-    });
-    expect(exitImpl).not.toHaveBeenCalled();
-    return vi.waitFor(() => {
-      expect(exitImpl).toHaveBeenCalledWith(1);
-    }, { timeout: 1_000 });
-  });
-
-  it("defaults to the documented grace budget", () => {
-    let capturedDelay: number | undefined;
-    const setTimeoutImpl = ((_fn: () => void, delay?: number) => {
-      capturedDelay = delay;
-      return { unref: () => {}, ref: () => {} } as unknown as ReturnType<typeof setTimeout>;
-    }) as unknown as typeof setTimeout;
-    armGatewayShutdownForceExit({
-      logger: { warn: vi.fn() },
-      setTimeoutImpl,
-      exitImpl: () => {},
-    });
-    expect(capturedDelay).toBe(GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS);
-    expect(GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS).toBeLessThanOrEqual(5_000);
-    assert.ok(true);
+  it("survives a solidly blocked main thread via the worker deadline", () => {
+    const { result, diagnostics } = runForceExitChild(`
+      armGatewayShutdownForceExit({
+        logger: { warn: (m) => writeSync(2, m + "\\n") },
+        graceMs: 300,
+      });
+      writeSync(1, "force-exit-armed\\n");
+      // Synchronous hang: no timer callback can ever run; only the watchdog
+      // worker's independent monotonic deadline can still fire.
+      while (true) {}
+    `);
+    expect(result.stdout, diagnostics).toContain("force-exit-armed\n");
+    expect(result.error, diagnostics).toBeUndefined();
+    expect(result.status, diagnostics).toBeNull();
+    expect(result.signal, diagnostics).toBe("SIGKILL");
   });
 });
 
@@ -65,7 +84,7 @@ describe("force-exit arming decision (e075d56f r1 review MEDIUM)", () => {
       }),
     ).toEqual({
       armed: false,
-      why: "vitest run: real-timer test closes must not schedule process.exit",
+      why: "vitest run: real-timer test closes must not arm the force-exit watchdog",
     });
   });
 
@@ -98,8 +117,8 @@ describe("force-exit arming decision (e075d56f r1 review MEDIUM)", () => {
   });
 
   it("survives past the grace budget on real timers when disarmed (worker-liveness proof)", async () => {
-    // If the MEDIUM bug were present, a ref'd process.exit(1) armed at close would kill
-    // this vitest worker ~5s after close; surviving past the grace proves no arming.
+    // If the MEDIUM bug were present, an armed watchdog would kill this vitest
+    // worker ~5s after close; surviving past the grace proves no arming.
     const decision = resolveGatewayForceExitArming({
       restart: false,
       exitAfterClose: true,
@@ -107,6 +126,8 @@ describe("force-exit arming decision (e075d56f r1 review MEDIUM)", () => {
     });
     expect(decision.armed).toBe(false);
     expect(process.env.VITEST).toBeDefined();
-    await new Promise((resolve) => setTimeout(resolve, GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS + 500));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, GATEWAY_SHUTDOWN_FORCE_EXIT_GRACE_MS + 500);
+    });
   });
 });
