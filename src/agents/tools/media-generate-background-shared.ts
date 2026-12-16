@@ -418,6 +418,10 @@ export function scheduleMediaGenerationTaskCompletion(params: {
   toolName: string;
   run: () => Promise<MediaGenerationExecutionResult>;
   onWakeFailure: (message: string, meta?: Record<string, unknown>) => void;
+  /** Test-only override for the hard retry bounds; production callers omit it. */
+  boundsOverride?: {
+    maxAttempts?: number;
+  };
 }) {
   const reportFailure = (message: string, meta?: { error: unknown }) =>
     params.onWakeFailure(message, {
@@ -503,6 +507,7 @@ export function scheduleMediaGenerationTaskCompletion(params: {
         // Keep the native operation and process-local activity fresh
         // while an exact cron continuation is still owned by its original run.
         beforeRetry: recordCompletionDeliveryProgress,
+        boundsOverride: params.boundsOverride,
       });
       if (wakeOutcome.status !== "delivered") {
         const failureReason = "completion delivery was not confirmed after successful generation";

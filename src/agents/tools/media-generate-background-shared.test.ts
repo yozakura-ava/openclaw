@@ -397,7 +397,11 @@ describe("scheduleMediaGenerationTaskCompletion", () => {
         }),
       );
       lifecycle.wakeTaskCompletion.mockResolvedValue({ status: "pending" });
-      schedule();
+      // d12bf24b seam: this contract exercises the handoff DEADLINE, not the
+      // attempt cap. The production cap (12) would preempt the 120s deadline
+      // under fake timers, so lift the cap for this test only via the
+      // boundsOverride seam; the module constants stay 12/300000.
+      schedule({ boundsOverride: { maxAttempts: 100 } });
 
       const backgroundWork = scheduled[0]?.();
       assert(backgroundWork, "expected scheduled media work");
