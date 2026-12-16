@@ -107,6 +107,7 @@ function createPausedCardStore(delegate: WorkboardCardStore) {
       lookup: (key) => delegate.lookup(key),
       delete: (key) => write(key, undefined, () => delegate.delete(key), Boolean),
       entries: (boardId) => delegate.entries(boardId),
+      findCardIdsByPrefix: (prefix) => delegate.findCardIdsByPrefix(prefix),
       listCardStatuses: (ids) => delegate.listCardStatuses(ids),
       listBoardAggregates: () => delegate.listBoardAggregates(),
       listStatsAggregates: (boardId) => delegate.listStatsAggregates(boardId),
@@ -381,6 +382,22 @@ describe("WorkboardStore", () => {
       await expect(first.list()).resolves.toEqual([right]);
     },
   );
+
+  it("allows only one cross-host claim per owner", async () => {
+    await using harness = createConcurrentSqliteHarness("openclaw-workboard-claim-race-");
+    const { operation: first, host: second } = harness;
+    const firstCard = await createCard(first, "First", { status: "ready", agentId: "worker" });
+    const secondCard = await createCard(first, "Second", { status: "ready", agentId: "worker" });
+
+    const claims = await Promise.allSettled([
+      first.claim(firstCard.id, { ownerId: "worker" }),
+      second.claim(secondCard.id, { ownerId: "worker" }),
+    ]);
+
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
+    expect(claims.filter((claim) => claim.status === "rejected")).toHaveLength(1);
+    expect((await first.list()).filter((card) => card.status === "running")).toHaveLength(1);
+  });
 
   test("keeps SQLite files private, tables strict, and unresolved executions intact on reopen", async () => {
     const dir = tempDirs.make("openclaw-workboard-sqlite-");
