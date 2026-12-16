@@ -391,8 +391,8 @@ export class WorkboardWorkflowStore extends WorkboardPromoteStore {
         `Owner ${ownerId} already has active Workboard work (holder card no longer visible; it may have completed mid-claim).`,
       );
     }
-    // The fence allows multiple concurrent claims (board limit, fleet default
-    // 3), so a rejection may have several holders. Describe each one; cap the
+    // The fence allows multiple concurrent claims up to the board's
+    // maxActivePerOwner limit, so a rejection may have several holders. Describe each one; cap the
     // list so a degenerate store state cannot bloat the message.
     const described = holders.slice(0, OWNER_SLOT_HOLDER_DESCRIPTION_LIMIT).map((holder) => {
       const sessionKey = holder.sessionKey ?? holder.execution?.sessionKey;
