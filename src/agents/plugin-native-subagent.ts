@@ -296,16 +296,14 @@ export function createRequestNativeSubagentRuntime(
         cyberAccessProgram: args.cyberAccessProgram,
         fastMode: args.fastMode,
       });
-      const replayKey = createHash("sha256")
-        .update(
-          JSON.stringify([
-            guard.pluginId,
-            source.options.sessionId,
-            source.options.runId,
-            params.requestId,
-          ]),
-        )
-        .digest("hex");
+      // Verify persisted completion provenance using the same launch key as admission.
+      const replayKeyForRequester = (sessionId: string | undefined) =>
+        createHash("sha256")
+          .update(
+            JSON.stringify([guard.pluginId, sessionId, source.options.runId, params.requestId]),
+          )
+          .digest("hex");
+      const replayKey = replayKeyForRequester(source.options.sessionId);
       const fingerprint = createHash("sha256")
         .update(stableStringify(profile ? { ...args, profile } : args))
         .digest("hex");
@@ -322,7 +320,7 @@ export function createRequestNativeSubagentRuntime(
           fingerprint,
           source.options.sessionKey,
           source.options.agentId,
-          source.options.sessionId,
+          source.options.sessionId ? replayKeyForRequester : undefined,
         );
         assertSpawnCurrent();
         if (replay.status === "mismatch") {

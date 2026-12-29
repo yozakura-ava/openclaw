@@ -11,7 +11,8 @@ import type { SubagentRunRecord } from "./subagents/registry/subagent-registry.t
 import { createSpawnOperatorSource } from "./subagents/spawn/subagent-spawn.production-boundary.test-support.js";
 import { markCollectorReaderTool } from "./subagents/swarm/swarm-collector-capability.js";
 
-vi.mock("./agent-tools.async.js", () => ({
+vi.mock("./agent-tools.async.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./agent-tools.async.js")>()),
   createOpenClawCodingToolsInternalAsync: async () => [
     { name: "sessions_spawn", execute: vi.fn() },
     markCollectorReaderTool({

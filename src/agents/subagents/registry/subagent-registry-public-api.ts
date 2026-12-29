@@ -224,7 +224,7 @@ export function createSubagentRegistryPublicApi(config: {
     requestFingerprint: string,
     requesterSessionKey?: string,
     requesterAgentId?: string,
-    requesterSessionId?: string,
+    replayKeyForRequester?: (sessionId: string) => string,
   ) {
     const key = replayKey.trim();
     const requesterKey = requesterSessionKey?.trim();
@@ -253,9 +253,9 @@ export function createSubagentRegistryPublicApi(config: {
         }
         if (
           entry.swarmLaunchRequestFingerprint !== requestFingerprint ||
-          (requesterSessionId &&
+          (replayKeyForRequester &&
             entry.completionRequesterSessionId &&
-            entry.completionRequesterSessionId !== requesterSessionId)
+            replayKeyForRequester(entry.completionRequesterSessionId) !== key)
         ) {
           return { status: "mismatch" } as const;
         }
