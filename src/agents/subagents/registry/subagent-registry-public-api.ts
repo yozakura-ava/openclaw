@@ -224,6 +224,7 @@ export function createSubagentRegistryPublicApi(config: {
     requestFingerprint: string,
     requesterSessionKey?: string,
     requesterAgentId?: string,
+    requesterSessionId?: string,
   ) {
     const key = replayKey.trim();
     const requesterKey = requesterSessionKey?.trim();
@@ -250,7 +251,12 @@ export function createSubagentRegistryPublicApi(config: {
         if (!entry) {
           return { status: "missing" } as const;
         }
-        if (entry.swarmLaunchRequestFingerprint !== requestFingerprint) {
+        if (
+          entry.swarmLaunchRequestFingerprint !== requestFingerprint ||
+          (requesterSessionId &&
+            entry.completionRequesterSessionId &&
+            entry.completionRequesterSessionId !== requesterSessionId)
+        ) {
           return { status: "mismatch" } as const;
         }
         if (entry.swarmLaunchPending && !isSubagentRunQueued(entry)) {

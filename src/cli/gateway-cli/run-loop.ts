@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import * as restartTrace from "../../gateway/restart-trace.js";
+import {
+  armGatewayShutdownForceExit,
+  resolveGatewayForceExitArming,
+} from "../../gateway/server-close-force-exit.js";
 import type { GatewayServer } from "../../gateway/server-public.js";
 import type { GatewayInstallationReplacement } from "../../gateway/stale-install.js";
 import { prepareChildRuntimeViability } from "../../infra/child-runtime-viability.js";
@@ -9,6 +13,7 @@ import { formatErrorMessage } from "../../infra/errors.js";
 import { createGatewayActiveWorkSnapshot } from "../../infra/gateway-active-work.js";
 import type { GatewayBootLifecycleCompletion } from "../../infra/gateway-boot-lifecycle.js";
 import { consumeGatewaySuspendHandoff } from "../../infra/gateway-suspend-coordinator.js";
+import type { GatewayRestartHandoff } from "../../infra/restart-handoff.js";
 import type { GatewayRestartIntent } from "../../infra/restart-intent.js";
 import { findStartupMaintenanceRequiredError } from "../../infra/startup-maintenance-required.js";
 import { isTailscaleServeAuthenticationRequiredError } from "../../infra/tailscale-backend-ready.js";
@@ -49,7 +54,10 @@ import {
   createGatewayRunTerminal,
   type GatewayShutdownFailure as ShutdownFailure,
 } from "./run-loop-terminal.js";
-import type { ShutdownHardExitWatchdog } from "./shutdown-hard-exit.js";
+import {
+  armShutdownHardExitWatchdog,
+  type ShutdownHardExitWatchdog,
+} from "./shutdown-hard-exit.js";
 import { GatewayUpdateSuccessor } from "./update-successor.js";
 const gatewayLog = createSubsystemLogger("gateway");
 const HARD_EXIT_WATCHDOG_GRACE_MS = 2_000;
@@ -101,6 +109,8 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
   let forceActiveRestartExit: (() => void) | null = null;
   let installationReplacement: GatewayInstallationReplacement | undefined;
   let pendingRestartCompletion: GatewayBootLifecycleCompletion | undefined;
+  let supervisedRestartHandoff: GatewayRestartHandoff | undefined;
+  let terminalServerClose = false;
   let bootCompletion: Promise<void> | undefined;
   let shutdownReason: GatewayDrainReason | undefined;
   const completeBoot = (completion: GatewayBootLifecycleCompletion) => {
@@ -544,6 +554,9 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
           }
           return reacquireAndResumeInProcessRestart();
         }
+        if (handoff && supervisorMode === "systemd") {
+          supervisedRestartHandoff = handoff;
+        }
       }
       gatewayLog.info("restart mode: full process restart (supervisor restart)");
       updateSuccessor.commit(true);
@@ -754,6 +767,7 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
             Date.now() - (performance.now() - acceptedRequest.acceptedAtMs),
           );
         }
+        terminalServerClose = !isRestart && server !== null;
         await runWithProcessCleanupBudget(
           budget.cleanupBudget(shutdownDeadline, HARD_EXIT_WATCHDOG_GRACE_MS),
           () =>
@@ -1261,5 +1275,31 @@ export async function runGatewayLoop(params: GatewayRunLoopParams): Promise<numb
     onSettled: (outcome) => params.onProcessResourcesSettled?.(outcome),
   });
   const code = terminalExitCode === 0 ? hostExitCode : (terminalExitCode ?? 0);
-  return cleanup.finish(code, failures, loopFailure);
+  const exitCode = cleanup.finish(code, failures, loopFailure);
+  if (!ownsProcessLifecycle || !cleanup.canClearRequestWatchdogs() || lock) {
+    return exitCode;
+  }
+  if (supervisedRestartHandoff && exitCode === 0 && !cleanup.retained) {
+    const handoff = supervisedRestartHandoff;
+    armShutdownHardExitWatchdog({
+      delayMs: HARD_EXIT_WATCHDOG_GRACE_MS,
+      describePending: () =>
+        `restart handoff ${handoff.intentId}; pid=${handoff.pid}; supervisor=${supervisorMode}; shutdownElapsedMs=${Math.max(0, Math.round(Date.now() - handoff.createdAt))}; pending=${restartTrace.formatGatewayPendingCloseSteps()}`,
+      onError: (error) => {
+        gatewayLog.warn(
+          `supervised restart hard-exit watchdog failed; retaining natural exit: ${formatErrorMessage(error)}`,
+        );
+      },
+    });
+  } else if (
+    terminalServerClose &&
+    resolveGatewayForceExitArming({
+      restart: false,
+      exitAfterClose: ownsProcessLifecycle,
+      vitest: process.env.VITEST,
+    }).armed
+  ) {
+    armGatewayShutdownForceExit({ logger: gatewayLog, failed: exitCode !== 0 });
+  }
+  return exitCode;
 }

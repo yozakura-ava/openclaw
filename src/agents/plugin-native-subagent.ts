@@ -322,6 +322,7 @@ export function createRequestNativeSubagentRuntime(
           fingerprint,
           source.options.sessionKey,
           source.options.agentId,
+          source.options.sessionId,
         );
         assertSpawnCurrent();
         if (replay.status === "mismatch") {

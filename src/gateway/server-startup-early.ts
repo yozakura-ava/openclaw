@@ -5,6 +5,7 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { GatewayActiveWorkInspectors } from "../infra/gateway-active-work.js";
 import type { GatewayScheduler } from "../infra/gateway-scheduler.js";
 import { gatewaySubsystems } from "../infra/gateway-subsystems.js";
+import { installPluginDbConnectionGuard } from "../plugins/plugin-db-connection-guard.js";
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
 import type { PluginRegistry } from "../plugins/registry-types.js";
 import { withPluginRuntimeGatewayContextResolver } from "../plugins/runtime/gateway-request-scope.js";
@@ -54,6 +55,7 @@ export async function startGatewayEarlyRuntime(params: {
   startupTrace?: GatewayStartupTrace;
 }) {
   await setSessionMcpRuntimeScheduler(params.scheduler);
+  installPluginDbConnectionGuard();
   const startSideRuntimes = !params.minimalTestGateway && !params.updateCanary;
   params.swapDiscovery(
     await measureStartup(params.startupTrace, "runtime.early.discovery", async () => {

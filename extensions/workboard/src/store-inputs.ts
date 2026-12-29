@@ -20,6 +20,7 @@ type WorkboardCardInput = {
   sessionKey?: unknown;
   runId?: unknown;
   sourceUrl?: unknown;
+  postedBy?: unknown;
   execution?: unknown;
   metadata?: unknown;
   templateId?: unknown;
@@ -115,6 +116,7 @@ export type WorkboardCompleteInput = WorkboardMutationScope & {
   summary?: unknown;
   proof?: unknown;
   proofId?: unknown;
+  consumer_surface_evidence?: unknown;
   artifacts?: unknown;
   createdCardIds?: unknown;
 };
@@ -199,6 +201,14 @@ export type WorkboardMutationScope = {
   ownerId?: unknown;
   token?: unknown;
   runId?: unknown;
+  /**
+   * Explicit marker authorizing comment-append on a claimed card (card
+   * fefc020a, verdict self-posting carve-out). Only meaningful when combined
+   * with a non-empty authenticated `ownerId`; ignored (and never a bypass)
+   * for anonymous/absent scopes. See `assertCanAppendComment` in
+   * store-card-helpers.ts.
+   */
+  authorizeCommentAppend?: unknown;
 };
 
 export type WorkboardDiagnosticsResult = {

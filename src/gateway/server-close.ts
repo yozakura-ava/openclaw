@@ -35,6 +35,10 @@ import {
   recordGatewayRestartTrace,
 } from "./restart-trace.js";
 import type { ChatRunState } from "./server-chat-state.js";
+import {
+  armGatewayShutdownForceExit,
+  resolveGatewayForceExitArming,
+} from "./server-close-force-exit.js";
 import { WEBSOCKET_CLOSE_GRACE_MS } from "./server-constants.js";
 import type { GatewayMaintenanceHandles } from "./server-maintenance-lifecycle.js";
 import {
@@ -278,6 +282,7 @@ export async function prepareGatewayClose(
       retainedErrors,
       failure,
       exitAfterClose,
+      forceExitAfterClose: opts?.retainSharedState ? false : opts?.forceExitAfterClose,
     };
   } catch (error) {
     if (!isGatewayCleanupRetainedError(error)) {
@@ -652,6 +657,18 @@ async function closeGatewayResources(
     shutdownLog.warn(`shutdown completed in ${durationMs}ms with warnings: ${warnings.join(", ")}`);
   } else {
     shutdownLog.info(`shutdown completed cleanly in ${durationMs}ms`);
+  }
+  const forceExitArming = resolveGatewayForceExitArming({
+    restart,
+    exitAfterClose: preparation.exitAfterClose,
+    forceExitAfterClose: preparation.forceExitAfterClose,
+    vitest: process.env.VITEST,
+  });
+  if (forceExitArming.armed) {
+    armGatewayShutdownForceExit({
+      logger: shutdownLog,
+      failed: resourceCleanupErrors.length > 0,
+    });
   }
 
   recordGatewayRestartTrace("restart.close.total", durationMs, [

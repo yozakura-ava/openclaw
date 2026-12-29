@@ -181,6 +181,7 @@ CREATE TABLE "workboard_cards" (
   "stale_json" text COLLATE "C",
   "lifecycle_status_source_updated_at" bigint,
   "failure_count" bigint,
+  "posted_by" text COLLATE "C",
   PRIMARY KEY ("id")
 );
 

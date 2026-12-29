@@ -14,6 +14,7 @@ export type GatewayCloseOptions = {
   updateRunId?: string;
   drainTimeoutMs?: number | null;
   exitAfterClose?: boolean;
+  forceExitAfterClose?: boolean;
 };
 
 type GatewayShutdownBudget = {
