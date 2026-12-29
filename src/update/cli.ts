@@ -30,7 +30,6 @@ import { GATEWAY_RESTART_REPLACEMENT_TIMEOUT_MS } from "../infra/gateway-shutdow
 import { compareSemverStrings } from "../infra/npm-registry-spec.js";
 import { resolveOpenClawPackageRoot } from "../infra/openclaw-root.js";
 import { resolveEffectiveUpdateChannel, type UpdateChannel } from "../infra/update-channels.js";
-import type { DevUpdateTarget } from "../infra/update-dev-target.js";
 import { readBuiltGatewayBuildId } from "../infra/update-git-runtime.js";
 import { resolveStartupInstallStatus } from "../infra/update-install-status.js";
 import { renderUpdateRunSummary } from "../infra/update-run-notice.js";
@@ -109,23 +108,18 @@ type RestartConnection = NonNullable<
   Awaited<ReturnType<typeof prepareLocalGatewayRestartConnection>>
 >;
 
-export type ReleaseUpdateOptions = {
+type PrepareOptions = Parameters<typeof prepareUpdate>[0];
+export type ReleaseUpdateOptions = Pick<
+  PrepareOptions,
+  "runningRoot" | "sha" | "tag" | "timeoutMs" | "acceptCapabilities"
+> & {
   json: boolean;
   restart: boolean;
-  runningRoot: string;
   operatorEnv?: NodeJS.ProcessEnv;
-  firstDevSwitch?: {
-    devTarget?: DevUpdateTarget;
-    reapplyLocalOverrides?: boolean;
-    assertOptions?: () => void;
-  };
+  firstDevSwitch?: PrepareOptions["firstDevSwitch"] & { assertOptions?: () => void };
   channel?: UpdateChannel;
   storedChannel?: UpdateChannel;
-  sha?: string;
-  tag?: string;
   gitTag?: string;
-  timeoutMs?: number;
-  acceptCapabilities?: boolean;
   yes?: boolean;
 };
 
@@ -745,7 +739,7 @@ async function updateWithoutGateway(
   opts: ReleaseUpdateOptions,
   deadline: ReleaseUpdateDeadline,
   installStatus: () => ReturnType<typeof resolveStartupInstallStatus>,
-  hooks: Pick<Parameters<typeof prepareUpdate>[0], "onProgress" | "admitTarget" | "restoreChannel">,
+  hooks: Pick<PrepareOptions, "onProgress" | "admitTarget" | "restoreChannel">,
 ) {
   requireUpdateBudget(deadline);
   if (opts.firstDevSwitch) {
