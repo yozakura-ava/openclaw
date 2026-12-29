@@ -78,6 +78,25 @@ function readPayload(result: unknown): Record<string, unknown> {
 }
 
 describe("workboard tools", () => {
+  it("validates link demotion input before changing either side of a dependency", async () => {
+    const store = createWorkboardSqliteTestStore();
+    const tools = toolSet(store);
+    const parent = await store.create({ title: "Parent" });
+    const child = await store.create({ title: "Child", parents: [parent.id] });
+    const pair = { parentId: parent.id, childId: child.id };
+    await expect(executeTool(tools, "link_demote", { ...pair, mode: "other" })).rejects.toThrow(
+      "mode must be demote or unlink",
+    );
+    await expect(executeTool(tools, "link_demote", { ...pair, token: 12 })).rejects.toThrow(
+      "token must be a string",
+    );
+    expect(await runTool(tools, "link_demote", { ...pair, mode: "unlink" })).toMatchObject({
+      mode: "unlink",
+    });
+    expect((await store.get(child.id))?.metadata?.links ?? []).toHaveLength(0);
+    expect((await store.get(parent.id))?.metadata?.links ?? []).toHaveLength(0);
+  });
+
   it("reuses Sessions board schemas while binding each run's live invocation authority", async () => {
     const store = createWorkboardSqliteTestStore();
     await startEmptySessionsBoardService(store);

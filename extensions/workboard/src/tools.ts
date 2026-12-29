@@ -6,6 +6,7 @@ import {
 import { jsonResult, readStringParam } from "openclaw/plugin-sdk/core";
 import { resolveIntegerOption } from "openclaw/plugin-sdk/number-runtime";
 import type { AnyAgentTool, OpenClawPluginToolContext } from "openclaw/plugin-sdk/plugin-entry";
+import { asRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { Type } from "typebox";
 import { redactClaimToken } from "./card-redaction.js";
 import { normalizeId } from "./store-card-helpers.js";
@@ -323,22 +324,22 @@ export function createWorkboardTools(params: {
       description: "Demote or unlink a parent/child dependency pair.",
       parameters: toolSchemas.link_demote,
       execute: async (_toolCallId, rawParams) => {
-        const record = rawParams as Record<string, unknown>;
+        const record = asRecord(rawParams);
         const childId = normalizeId(readStringParam(record, "childId", { required: true }));
         const parentId = normalizeId(readStringParam(record, "parentId", { required: true }));
-        const mode = record.mode as "demote" | "unlink" | undefined;
-        const token = record.token as string | undefined;
+        const { mode, token } = record;
+        if (mode !== undefined && mode !== "demote" && mode !== "unlink") {
+          throw new Error("mode must be demote or unlink.");
+        }
+        if (token !== undefined && typeof token !== "string") {
+          throw new Error("token must be a string.");
+        }
         const beforeChild = await store.get(childId);
         const beforeParent = await store.get(parentId);
-        const { child, parent } = await (
-          store as WorkboardStore & {
-            linkDemote: (
-              childId: string,
-              parentId: string,
-              options: { mode?: "demote" | "unlink"; scope: { ownerId: string; token?: string } },
-            ) => Promise<{ child: WorkboardCard; parent: WorkboardCard }>;
-          }
-        ).linkDemote(childId, parentId, { mode, scope: { ownerId, token } });
+        const { child, parent } = await store.linkDemote(childId, parentId, {
+          mode,
+          scope: { ownerId, token },
+        });
         return jsonResult({
           child: slimCardEcho(beforeChild ?? child, child),
           parent: slimCardEcho(beforeParent ?? parent, parent),

@@ -65,12 +65,12 @@ function ensureWorkboardSchema(db: DatabaseSync): void {
     migrateSqliteSchemaToStrict(db, WORKBOARD_SCHEMA_SQL, {
       databaseLabel: "workboard database",
     });
-    db.prepare(
+    const recordMigration = db.prepare(
       "INSERT OR IGNORE INTO workboard_schema_migrations (id, applied_at) VALUES (?, ?)",
-    ).run(`schema-${SCHEMA_VERSION - 1}`, Date.now());
-    db.prepare(
-      "INSERT OR IGNORE INTO workboard_schema_migrations (id, applied_at) VALUES (?, ?)",
-    ).run(migrationId, Date.now());
+    );
+    const appliedAt = Date.now();
+    recordMigration.run(`schema-${SCHEMA_VERSION - 1}`, appliedAt);
+    recordMigration.run(migrationId, appliedAt);
   }
   publishSqliteDatabaseAdmission(db, schemaAdmission, true);
 }
