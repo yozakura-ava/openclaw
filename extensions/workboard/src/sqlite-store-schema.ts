@@ -37,23 +37,15 @@ function ensureWorkboardSchema(db: DatabaseSync): void {
     return;
   }
   db.exec(WORKBOARD_SCHEMA_SQL);
-  const boardColumns = new Set(
-    db
-      .prepare("PRAGMA table_info(workboard_boards)")
-      .all()
-      .flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
-  );
+  const columnQuery = db.prepare("SELECT name FROM pragma_table_info(?)");
+  const readColumns = (table: string) => new Set(columnQuery.all(table).map((row) => row.name));
+  const boardColumns = readColumns("workboard_boards");
   for (const column of ["automation_job_id", "kind", "sessions_spec"]) {
     if (!boardColumns.has(column)) {
       db.exec(`ALTER TABLE workboard_boards ADD COLUMN ${column} TEXT`);
     }
   }
-  const cardColumns = new Set(
-    db
-      .prepare("PRAGMA table_info(workboard_cards)")
-      .all()
-      .flatMap((row) => (typeof row.name === "string" ? [row.name] : [])),
-  );
+  const cardColumns = readColumns("workboard_cards");
   if (!cardColumns.has("posted_by")) {
     db.exec("ALTER TABLE workboard_cards ADD COLUMN posted_by TEXT");
   }
